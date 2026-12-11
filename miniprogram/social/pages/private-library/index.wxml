@@ -12,15 +12,19 @@
     <view wx:if="{{selected}}" class="card library-detail">
       <button class="library-back" bindtap="closeEntry">‹ 返回列表</button>
       <view class="library-title">{{selected.title}}</view><view class="library-date">{{selected.timeText}} · {{selected.draft ? '未保存草稿' : '仅自己可见'}}</view>
+      <view wx:if="{{selected.video}}" class="library-video">
+        <video wx:if="{{!videoError}}" id="private-library-video" src="{{selected.video.url}}" poster="{{selected.video.poster}}" data-id="{{selected.id}}" data-src="{{selected.video.url}}" data-attempt="{{videoAttempt}}" controls="true" autoplay="{{false}}" object-fit="contain" show-mute-btn="true" show-fullscreen-btn="true" bindplay="verifyVideoOwner" binderror="videoFailed"/>
+        <view wx:else class="library-video-error"><text>{{videoError}}</text><button class="btn btn-secondary" bindtap="retryVideo">重新读取视频</button></view>
+      </view>
       <text class="library-text" selectable>{{selected.text}}</text>
       <image wx:for="{{selected.images}}" wx:key="*this" class="library-image" src="{{item}}" mode="widthFix"/>
-      <view wx:if="{{selected.hasRetiredAttachment}}" class="library-note">草稿中有已停用的旧附件，原始资料仍保存在本机。</view>
+      <view wx:if="{{selected.videoUnavailable}}" class="library-note">这段视频的本机文件暂不可用，原始记录仍然保留。</view>
       <view wx:if="{{selected.pendingCount}}" class="library-note">此草稿另有 {{selected.pendingCount}} 个未完成的附件记录，原记录仍保存在本机。</view>
     </view>
     <view wx:elif="{{section === 'posts'}}">
       <view wx:if="{{!posts.length}}" class="library-empty">当前本机账号没有个人版保存的私人日记。</view>
       <button wx:for="{{posts}}" wx:key="id" class="card library-row" bindtap="showEntry" data-id="{{item.id}}">
-        <view class="library-title">{{item.title}}</view><view class="library-date">{{item.timeText}} · 仅自己可见</view><view class="library-excerpt">{{item.text || '图片日记'}}</view>
+        <view class="library-title">{{item.title}}</view><view class="library-date">{{item.timeText}} · 仅自己可见</view><view class="library-excerpt">{{item.text || (item.video || item.videoUnavailable ? '视频日记' : '图片日记')}}</view>
       </button>
       <button wx:if="{{hasMore}}" class="btn btn-ghost" bindtap="loadMore">查看更多日记</button>
     </view>

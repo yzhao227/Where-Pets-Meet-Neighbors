@@ -1,15 +1,16 @@
 <view class="messages-navbar" style="padding-top:{{statusBarHeight}}px;"><view class="messages-navbar-title" style="height:{{navigationHeight}}px;">消息</view></view>
 <view class="page messages-page">
-  <button wx:if="{{!searchOpen}}" class="message-search-entry" bindtap="openSearch" disabled="{{busy}}" hover-class="message-pressed" aria-label="搜索通知和留言"><view class="message-search-icon" aria-hidden="true"></view><text>搜索通知和留言</text></button>
+  <button wx:if="{{!searchOpen}}" class="message-search-entry" bindtap="openSearch" disabled="{{busy}}" hover-class="message-pressed" aria-label="搜索通知、留言和群聊"><view class="message-search-icon" aria-hidden="true"></view><text>搜索通知、留言和群聊</text></button>
   <view wx:else class="message-searchbar">
     <view class="message-search-field">
       <view class="message-search-icon" aria-hidden="true"></view>
-      <input class="message-search-input" value="{{searchText}}" focus="{{searchFocused}}" bindfocus="focusSearch" bindblur="blurSearch" bindinput="inputSearch" bindconfirm="search" confirm-type="search" maxlength="60" placeholder="搜索通知和留言" placeholder-class="message-search-placeholder" aria-label="搜索通知和留言关键词"/>
+      <input class="message-search-input" value="{{searchText}}" focus="{{searchFocused}}" bindfocus="focusSearch" bindblur="blurSearch" bindinput="inputSearch" bindconfirm="search" confirm-type="search" maxlength="60" placeholder="搜索通知、留言和群聊" placeholder-class="message-search-placeholder" aria-label="搜索通知、留言和群聊关键词"/>
       <button wx:if="{{searchText}}" class="message-search-clear" bindtap="clearSearch" disabled="{{busy}}" aria-label="清除搜索">×</button>
       <button class="message-search-submit" bindtap="search" disabled="{{busy}}">搜索</button>
     </view>
     <button class="message-search-cancel" bindtap="cancelSearch" disabled="{{busy}}">取消</button>
   </view>
+  <view class="message-social-actions"><button bindtap="openFriends" disabled="{{busy}}" hover-class="message-pressed">好友 · 私聊</button><button bindtap="createGroup" disabled="{{busy}}" hover-class="message-pressed">＋ 发起群聊</button></view>
   <view wx:if="{{query}}" class="message-search-summary">“{{query}}”的搜索结果</view>
   <view wx:if="{{loading}}" class="message-loading">正在读取消息…</view>
   <view wx:elif="{{error}}" class="error-box"><view>{{error}}</view><button class="btn btn-secondary" bindtap="refresh">重新加载</button></view>
@@ -26,7 +27,7 @@
           <text class="category-label">{{item.label}}</text>
         </button>
       </view>
-      <view class="inbox-heading"><view class="section-heading"><text class="section-title">通知</text><text wx:if="{{inboxUnreadCount > 0}}" class="section-count">{{inboxUnreadCount > 99 ? '99+' : inboxUnreadCount}} 未读</text></view><button wx:if="{{unreadCount > 0}}" class="read-all" bindtap="readAll" disabled="{{busy || loading || notificationLoading}}" aria-label="将互动与系统通知标为已读，不影响一对一留言">通知已读</button></view>
+      <view class="inbox-heading"><view class="section-heading"><text class="section-title">通知</text><text wx:if="{{inboxUnreadCount > 0}}" class="section-count">{{inboxUnreadCount > 99 ? '99+' : inboxUnreadCount}} 未读</text></view><button wx:if="{{unreadCount > 0}}" class="read-all" bindtap="readAll" disabled="{{busy || loading || notificationLoading}}" aria-label="将互动与系统通知标为已读，不影响聊天消息">通知已读</button></view>
       <view wx:if="{{category !== 'all'}}" class="notification-filter"><text>当前分类：{{categoryTitle}}</text><button bindtap="clearCategory" disabled="{{busy}}">查看全部</button></view>
       <view wx:if="{{inboxUnreadCount === null}}" class="counts-unavailable">未读数量暂未取得，可下拉刷新。</view>
       <view wx:if="{{inboxError}}" class="notification-load-error inbox-sync-error"><text>{{inboxError}}</text><button bindtap="retryInbox" disabled="{{busy || inboxMoreBusy}}">重试</button></view>
@@ -38,7 +39,7 @@
             <view wx:else class="notice-icon-wrap" aria-hidden="true"><view class="notice-icon"></view><view wx:if="{{!item.isRead}}" class="message-unread-dot"></view></view>
             <view class="message-body">
               <view class="message-first-line"><text class="message-title">{{item.entryType === 'conversation' ? item.name : item.displayTitle}}</text><text wx:if="{{item.timeText}}" class="message-time">{{item.timeText}}</text></view>
-              <view wx:if="{{item.entryType === 'conversation' || item.summaryText}}" class="message-preview">{{item.entryType === 'conversation' ? (item.lastText || '暂无留言内容') : item.summaryText}}</view>
+              <view wx:if="{{item.entryType === 'conversation' || item.summaryText}}" class="message-preview">{{item.entryType === 'conversation' ? (item.lastText || '暂无消息内容') : item.summaryText}}</view>
               <view wx:if="{{item.sourceLabel}}" class="message-source {{item.entryType === 'conversation' ? 'message-source-direct' : ''}}">{{item.sourceLabel}}</view>
             </view>
           </button>
@@ -46,7 +47,7 @@
         <view wx:elif="{{!inboxError}}" class="section-empty note-empty {{query ? 'note-empty-search' : ''}}">
           <view wx:if="{{!query && (category === 'all' || category === 'comments')}}" class="note-art" aria-hidden="true"><view class="note-paper"><view class="note-paper-line"></view><view class="note-paper-line note-paper-line-short"></view></view><view class="note-envelope"><view class="note-fold"></view><view class="note-seal"><view class="paw-pad"></view><view class="paw-toe paw-toe-one"></view><view class="paw-toe paw-toe-two"></view><view class="paw-toe paw-toe-three"></view><view class="paw-toe paw-toe-four"></view></view></view></view>
           <view class="section-empty-title">{{query ? '没有找到相关消息' : category === 'all' ? '暂无消息' : '暂无' + categoryTitle}}</view>
-          <view wx:if="{{!query}}" class="section-empty-copy">{{category === 'comments' ? '对内容的评论、回复和一对一留言，都会收在这里。' : '有新的进展，会在这里告诉你。'}}</view>
+          <view wx:if="{{!query}}" class="section-empty-copy">{{category === 'comments' ? '对内容的评论、回复、一对一留言和群聊，都会收在这里。' : '有新的进展，会在这里告诉你。'}}</view>
           <button wx:if="{{!query && (category === 'all' || category === 'comments')}}" class="discover-content" bindtap="discoverContent" hover-class="discover-pressed">去发现内容<view class="button-arrow" aria-hidden="true"></view></button>
         </view>
         <button wx:if="{{hasMoreInbox && !notificationLoading}}" class="more-messages" bindtap="loadMoreInbox" loading="{{inboxMoreBusy}}" disabled="{{inboxMoreBusy || busy}}" hover-class="message-pressed">查看更多{{category === 'comments' ? '留言' : '消息'}}</button>

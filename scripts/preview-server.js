@@ -4,7 +4,8 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const mini = path.join(root, 'miniprogram');
 const port = Number(process.env.PET_PREVIEW_PORT || 4173);
-const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
+const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.mp4': 'video/mp4' };
+const { mediaRange } = require('./lib/preview-media');
 function isPackaged(file) {
   const relative = path.relative(mini, file).split(path.sep).join('/');
   const project = JSON.parse(fs.readFileSync(path.join(root, 'project.config.json'), 'utf8'));
@@ -48,14 +49,22 @@ function handleRequest(req, res) {
     if (url.pathname === '/__manifest.json') return send(200, manifest(), mime['.json']);
     let relative = decodeURIComponent(url.pathname);
     if (relative === '/') relative = '/preview/index.html';
-    if (relative.startsWith('/assets/')) relative = '/miniprogram' + relative;
-    if (!relative.startsWith('/preview/') && !relative.startsWith('/miniprogram/assets/')) return send(404, 'Not found');
+    if (relative.startsWith('/assets/') || /^\/media[2-9]?\/clips\/\d+\.mp4$/.test(relative)) relative = '/miniprogram' + relative;
+    if (!relative.startsWith('/preview/') && !relative.startsWith('/miniprogram/assets/') && !/^\/miniprogram\/media[2-9]?\/clips\/\d+\.mp4$/.test(relative)) return send(404, 'Not found');
     const file = path.resolve(root, '.' + relative);
-    const allowed = [path.join(root, 'preview') + path.sep, path.join(mini, 'assets') + path.sep];
+    const allowed = [path.join(root, 'preview') + path.sep, path.join(mini, 'assets') + path.sep, ...['media', ...Array.from({ length: 8 }, (_, i) => 'media' + (i + 2))].map(name => path.join(mini, name, 'clips') + path.sep)];
     if (!allowed.some(prefix => file.startsWith(prefix)) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(404, 'Not found');
     const realFile = fs.realpathSync(file);
     if (!allowed.some(prefix => realFile.startsWith(prefix)) || !isPackaged(file) || !isPackaged(realFile)) return send(404, 'Not found');
-    if (/\.(?:mp4|webm|mov|m4v)$/i.test(realFile)) return send(404, 'Not found');
+    if (/\.mp4$/i.test(realFile)) {
+      const bytes = fs.statSync(realFile).size, range = mediaRange(req.headers.range, bytes);
+      if (!range) { res.writeHead(416, { 'Content-Range': 'bytes */' + bytes }); return res.end(); }
+      const { start, end, partial } = range;
+      res.writeHead(partial ? 206 : 200, { 'Content-Type': mime['.mp4'], 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', ...(partial ? { 'Content-Range': 'bytes ' + start + '-' + end + '/' + bytes } : {}) });
+      if (req.method === 'HEAD') return res.end();
+      return fs.createReadStream(realFile, { start, end }).on('error', () => res.destroy()).pipe(res);
+    }
+    if (/\.(?:webm|mov|m4v)$/i.test(realFile)) return send(404, 'Not found');
     send(200, fs.readFileSync(file), mime[path.extname(file)] || 'application/octet-stream');
   } catch (error) { send(500, 'Preview error: ' + error.message); }
 }

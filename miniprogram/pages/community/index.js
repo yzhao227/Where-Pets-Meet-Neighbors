@@ -12,10 +12,10 @@ function animalFilterLabel(type, hidden) {
   return label + (hidden.length ? ' · 隐藏 ' + hidden.length + ' 类' : '');
 }
 function cardView(post, coverLazy) {
-  const keys = ['id', 'title', 'text', 'displayTitle', 'cardText', 'kind', 'kindText', 'kindSymbol', 'cardLabel', 'cardLabelType', 'coverSrc', 'coverState', 'coverRatio', 'coverMode', 'coverAttempt', 'likeCount', 'isLiked', 'commentCount', 'place', 'placeDistanceText'];
+  const keys = ['id', 'title', 'text', 'displayTitle', 'cardText', 'kind', 'kindText', 'kindSymbol', 'cardLabel', 'cardLabelType', 'coverSrc', 'coverState', 'coverRatio', 'coverMode', 'coverAttempt', 'videoDurationText', 'likeCount', 'isLiked', 'commentCount', 'place', 'placeDistanceText'];
   const result = {};
   keys.forEach(key => { result[key] = post[key]; });
-  return Object.assign(result, { coverLazy: !!coverLazy, imageCount: post.images.length, author: { id: post.author.id, nickname: post.author.nickname, avatar: post.author.avatar }, circle: post.circle, topics: post.topics, event: post.event && { id: post.event.id, status: post.event.status } });
+  return Object.assign(result, { coverLazy: !!coverLazy, video: !!post.video, imageCount: post.images.length, circle: post.circle, topics: post.topics, event: post.event && { id: post.event.id, status: post.event.status } });
 }
 function navigationSize() {
   try {
@@ -203,7 +203,6 @@ s.register({
   openCircle(e) { if (s.personalMode) return; s.go('/pages/circle/index?id=' + e.currentTarget.dataset.id); },
   openPost(e) { this._resumePostId = e.currentTarget.dataset.id; s.go('/pages/post/index?id=' + this._resumePostId); },
   openPlace(e) { s.go('/pages/local-detail/index?id=' + e.currentTarget.dataset.id); },
-  openAuthor(e) { if (s.personalMode) return; s.go('/pages/author/index?userId=' + e.currentTarget.dataset.id); },
   openEvent(e) { if (s.personalMode) return; s.go('/pages/event/index?id=' + e.currentTarget.dataset.id); },
   compose() { if (s.personalMode) return; s.go('/pages/compose/index'); },
   like(e) { if (s.personalMode) return; return s.action(this, async () => {

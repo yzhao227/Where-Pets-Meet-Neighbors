@@ -105,7 +105,7 @@ test('private, friends-only, loading and revoked posts never expose ids or priva
     }
   }
   for (const route of ['/media/pages/index', '/media2/pages/index', '/media3/pages/index']) {
-    assert.equal(require('../miniprogram/product').allowsNavigation(route + '?id=old-video'), false);
+    assert.equal(require('../miniprogram/product').allowsNavigation(route + '?id=old-video'), true);
   }
 });
 

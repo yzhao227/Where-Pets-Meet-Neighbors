@@ -96,3 +96,5 @@
 .message-source{display:inline-block;font-size:21rpx;line-height:1.5;margin-top:12rpx;padding:3rpx 10rpx;border-radius:7rpx;background:var(--inbox-tint);color:var(--inbox-muted);}
 .message-source-direct{color:#526E64;background:#EDF1F0;}
 .inbox-sync-error{margin:0 0 16rpx;background:var(--inbox-accent-soft);border-radius:18rpx;}
+
+.message-social-actions{display:flex;gap:16rpx;margin:18rpx 0 12rpx;}.message-social-actions>button{flex:1;min-height:84rpx;display:flex;align-items:center;justify-content:center;padding:16rpx 20rpx;border:1rpx solid #E9E5E1;border-radius:18rpx;background:#FFF;font-size:26rpx;line-height:1.5;color:#655B54;}

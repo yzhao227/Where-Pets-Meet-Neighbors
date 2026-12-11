@@ -87,7 +87,7 @@ test('compact compose options restore their summaries and expand one selector wi
   assert.deepEqual(storage.get(drafts.KEY)['cloud:self'].animalTypes, ['cat', 'rabbit', 'dog']);
 });
 
-test('compose opens the text and image editor directly and restores the original private draft and associations', async () => {
+test('compose opens the editor directly with optional media and restores the original private draft and associations', async () => {
   const { storage, state } = setup();
   storage.set(drafts.KEY, { 'cloud:self': { version: 1, visibility: 'private', text: '', title: '' } });
   let pickers = 0;
@@ -95,7 +95,7 @@ test('compose opens the text and image editor directly and restores the original
   const page = await mount('compose');
   assert.equal(page.selectFormat, undefined);
   assert.equal(page.changeFormat, undefined);
-  assert.equal(page.uploadVideo, undefined, 'the editor has no video picker handler');
+  assert.equal(typeof page.uploadVideo, 'function', 'video is available as an optional attachment in the direct editor');
   assert.equal(page.data.visibility, 'private', 'opening the editor must not reset even an empty private draft');
   page.inputTitle(evt({}, '周末的小事')); page.input(evt({}, '带宠物到公园走走。'));
   page.change({ selectedPlaceId: 'public-place', selectedVisitId: 'my-visit', selectedEventId: 'public-event' });
@@ -109,7 +109,7 @@ test('compose opens the text and image editor directly and restores the original
   assert.equal(reopened.data.selectedPlaceId, 'public-place');
   assert.equal(reopened.data.selectedVisitId, 'my-visit');
   assert.equal(reopened.data.selectedEventId, 'public-event');
-  assert.equal(reopened.uploadVideo, undefined);
+  assert.equal(typeof reopened.uploadVideo, 'function');
 });
 
 test('late restored legacy video stays removable without playing or publishing over an existing photo draft', async () => {
@@ -127,11 +127,11 @@ test('late restored legacy video stays removable without playing or publishing o
   assert.equal(page.data.mediaConflict, true);
   assert.deepEqual(page.data.images, ['cloud://old/image']);
   assert.deepEqual(page.data.video, video);
-  assert.equal(page.data.videoPreviewSource, '', 'legacy video has no playback source');
+  assert.equal(page.data.videoPreviewSource, '', 'a canonical cloud identifier without a saved preview cannot be used for playback');
   assert.equal(page.data.visibility, 'friends');
   assert.deepEqual(state.discard, []);
   await page.submit(); assert.equal(state.published.length, 0);
-  assert.match(state.toasts.at(-1), /仅支持文字和图片/);
+  assert.match(state.toasts.at(-1), /照片与视频不能一起发布/);
   await page.removeVideo();
   assert.equal(page.data.hasVideoAttachment, false);
   assert.equal(page.data.mediaConflict, false);
@@ -168,7 +168,7 @@ test('the direct editor ignores a retired saved format while preserving organizi
   storage.set(drafts.KEY, { 'cloud:self': { version: 1, composeFormat: 'video', animalTypes: ['cat'], selectedTopics: ['户外出行'], selectedPlaceId: 'public-place' } });
   const page = await mount('compose');
   assert.equal(page.selectFormat, undefined);
-  assert.equal(page.uploadVideo, undefined);
+  assert.equal(typeof page.uploadVideo, 'function');
   assert.deepEqual(page.data.animalTypes, ['cat']);
   assert.equal(page.data.selectedPlaceId, 'public-place');
   page.input(evt({}, '继续记录'));
@@ -216,7 +216,7 @@ test('the direct editor publishes text alone or photos with text and never invok
     assert.deepEqual(state.published[0].images, withImage ? ['cloud://new/image'] : []);
     assert.equal(state.published[0].video, undefined);
     assert.equal(videoPickers, 0);
-    assert.equal(page.uploadVideo, undefined);
+    assert.equal(typeof page.uploadVideo, 'function', 'video remains available without being invoked by text or photo publication');
   }
 });
 
@@ -480,7 +480,7 @@ test('demo policies and health remain explicitly simulated, with owned upload re
   assert.equal(storage.has(drafts.KEY), false);
 });
 
-test('a mixed legacy private draft retains text and photos, blocks video publishing, and continues after video removal', async () => {
+test('a mixed legacy private draft retains text and photos, blocks mixed media publishing, and continues after video removal', async () => {
   const { state, storage } = setup();
   const video = { url: 'cloud://approved/video.mp4', durationSeconds: 10 };
   const photo = 'cloud://approved/photo.png';
@@ -493,7 +493,7 @@ test('a mixed legacy private draft retains text and photos, blocks video publish
   assert.equal(page.data.videoPreviewSource, '');
   assert.equal(page.data.visibility, 'private');
   await page.submit(); assert.equal(state.published.length, 0);
-  assert.match(state.toasts.at(-1), /仅支持文字和图片/);
+  assert.match(state.toasts.at(-1), /照片与视频不能一起发布/);
   await page.removeVideo();
   assert.equal(page.data.mediaConflict, false); assert.equal(page.data.attachmentCount, 1);
   await page.retryUploads();
@@ -521,7 +521,7 @@ test('a recovered video queue cannot hide a draft photo; removing the video keep
   await page.submit(); assert.deepEqual(state.published[0].images, [photo]); assert.equal(state.published[0].video, undefined);
 });
 
-test('unfinished legacy video stays removable and the native template exposes photos without video publishing or playback', async () => {
+test('unfinished video stays removable and the direct editor offers photo or video attachments without a format selector', async () => {
   const { state, storage } = setup();
   storage.set(drafts.KEY, { 'cloud:self': { version: 1, text: '附件处理期间的正文', circleId: 'circle', images: ['cloud://approved/photo'],
     pendingUploads: [{ ticketId: 'waiting-video', mediaType: 'video', status: 'pending' }], failedUploads: [], completedUploads: [] } });
@@ -533,7 +533,9 @@ test('unfinished legacy video stays removable and the native template exposes ph
   const markup = require('node:fs').readFileSync(require('node:path').join(__dirname, '../miniprogram/pages/compose/index.wxml'), 'utf8');
   assert.match(markup, /class="image-grid"/);
   assert.match(markup, /bindtap="removeVideo"/); assert.match(markup, /catchtap="removeImage"/);
-  assert.match(markup, /旧附件不再支持/);
+  assert.match(markup, /等待视频处理/);
   assert.match(markup, /bindtap="upload"/);
-  assert.doesNotMatch(markup, /<video\b|bindtap="uploadVideo"|selectFormat|changeFormat|发布视频/);
+  assert.match(markup, /<video\b[^>]*src="\{\{videoPreviewSource\}\}"/);
+  assert.match(markup, /bindtap="uploadVideo"/);
+  assert.doesNotMatch(markup, /selectFormat|changeFormat|发布视频/);
 });

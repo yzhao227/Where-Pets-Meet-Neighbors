@@ -33,7 +33,7 @@ test('the community package restores messages, posting and chat routes without u
 test('on-demand detail and editor packages preserve existing URLs while all native tabs stay in the main package', () => {
   const roots = app.subPackages.map(pkg => pkg.root);
   assert.equal(new Set(roots).size, roots.length);
-  for (const root of ['pages/local-detail', 'pages/compose']) {
+  for (const root of ['pages/local-detail', 'pages/compose', 'pages/profile']) {
     assert.deepEqual(app.subPackages.find(pkg => pkg.root === root).pages, ['index']);
     assert.equal(app.pages.includes(root + '/index'), false);
     assert.equal(product.allowsNavigation('/' + root + '/index?id=previously-shared'), true);
@@ -42,8 +42,12 @@ test('on-demand detail and editor packages preserve existing URLs while all nati
   for (const name of ['friends', 'chat', 'contribute', 'submissions-manage', 'private-library']) {
     assert.ok(social.pages.includes('pages/' + name + '/index'), name);
   }
-  assert.equal(social.pages.includes('pages/group-create/index'), false);
-  assert.equal(product.allowsNavigation('/social/pages/group-create/index'), false);
+  assert.equal(social.pages.includes('pages/group-create/index'), true);
+  assert.equal(product.allowsNavigation('/social/pages/group-create/index'), true);
+  for (const name of ['media', 'media2', 'media3']) {
+    assert.deepEqual(app.subPackages.find(pkg => pkg.root === name).pages, ['pages/index']);
+    assert.equal(product.allowsNavigation('/' + name + '/pages/index?id=existing-video'), true);
+  }
   for (const tab of app.tabBar.list) {
     assert.ok(app.pages.includes(tab.pagePath));
     assert.equal(roots.some(root => tab.pagePath.startsWith(root + '/')), false);

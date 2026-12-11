@@ -93,7 +93,7 @@ test('removing personal photos and entire drafts deletes unreferenced saved file
   }
 });
 
-test('a legacy personal video draft stays private and removable without playback, then saves as text and photos', async t => {
+test('a restored personal video draft previews privately and can be replaced without losing its text', async t => {
   const f = await fixture(t);
   const file = 'wxfile://legacy-personal-video.mp4';
   const video = { url: file, durationSeconds: 8 };
@@ -102,17 +102,14 @@ test('a legacy personal video draft stays private and removable without playback
   f.store.set('youchong.personalUploadQueue.v1', { version: 1, items: [{ localId: ticketId, ticketId, ownerId: 'demo-self', scope: 'personal', mediaType: 'video', extension: 'mp4', status: 'complete', localPath: file, fileId: file, video }] });
   f.store.set(drafts.KEY, { 'personal:personal:demo-self': { version: 1, visibility: 'private', text: '保留旧日记的正文', video, images: [], completedUploads: [{ ticketId, fileId: file, previewPath: file, mediaType: 'video' }], pendingUploads: [], failedUploads: [] } });
   const page = await f.mount('compose');
-  assert.equal(page.uploadVideo, undefined);
-  assert.equal(page.data.videoPreviewSource, '');
+  assert.equal(typeof page.uploadVideo, 'function');
+  assert.equal(page.data.videoPreviewSource, file);
   assert.deepEqual(page.data.video, video);
   assert.equal(page.data.visibility, 'private');
-  assert.equal(page.data.failedUploads[0].code, 'VIDEO_DISABLED');
+  assert.deepEqual(page.data.failedUploads, []);
   assert.ok(f.files.has(file));
   assert.deepEqual(f.effects.picks, []);
-  await page.submit();
-  assert.equal(f.effects.calls.some(row => row.action === 'createPost'), false);
-  assert.match(f.effects.toasts.at(-1), /仅支持文字和图片/);
-  await page.removeUpload(tap(ticketId));
+  await page.removeVideo();
   assert.equal(page.data.video, null);
   assert.equal(page.data.hasVideoAttachment, false);
   assert.deepEqual(page.data.failedUploads, []);
@@ -160,7 +157,7 @@ test('personal editor saves a private diary without verification or circles and 
   assert.equal(page.data.visibility, 'private');
   assert.equal(page.data.text, '');
   assert.equal(page.selectFormat, undefined, 'private diaries open the text and image editor directly');
-  assert.equal(page.uploadVideo, undefined);
+  assert.equal(typeof page.uploadVideo, 'function');
   page.chooseVisibility(input(0)); page.chooseCircle(input(0)); page.chooseEvent(input(0));
   assert.equal(page.data.visibility, 'private');
   page.inputTitle(input('今天的可爱')); page.input(input('只属于自己的日记正文'));
@@ -224,7 +221,7 @@ test('curated waterfall and records reject retired social navigation and legacy 
   assert.equal(page.data.postColumns.length, 2); assert.ok(page.data.posts.length);
   assert.ok(page.data.posts.every(post => post.author.isEditorial && !post.isMine));
   const beforeCalls = f.effects.calls.length, beforeNav = f.effects.navigations.length;
-  for (const method of ['compose', 'openAuthor', 'openCircle', 'openEvent', 'like', 'selectFeed']) await page[method]();
+  for (const method of ['compose', 'openCircle', 'openEvent', 'like', 'selectFeed']) await page[method]();
   assert.equal(typeof page.selectCircle, 'undefined', 'retired membership filters have no page handler');
   assert.equal(f.effects.calls.length, beforeCalls); assert.equal(f.effects.navigations.length, beforeNav);
   assert.equal(page.data.feed, 'discover'); assert.equal(page.data.topic, '');

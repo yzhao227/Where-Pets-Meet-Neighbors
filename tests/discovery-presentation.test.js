@@ -13,13 +13,13 @@ function event(state, overrides) {
 }
 const catalogueCover = 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/77/Blue_cat.jpg/960px-Blue_cat.jpg?utm_source=commons.wikimedia.org';
 
-test('card labels reflect knowledge, questions and invitations while retired attachments cannot be decorated', () => {
+test('card labels reflect videos, knowledge, questions and invitations', () => {
   assert.equal(presentation.decorate(post({ contentType: 'knowledge' })).cardLabelType, 'knowledge');
   assert.equal(presentation.decorate(post({ kind: 'question', contentType: 'photo' })).cardLabelType, 'question');
   assert.equal(presentation.decorate(post({ kind: 'meetup' })).cardLabelType, 'meetup');
   const video = post({ video: { url: '/assets/clip.mp4' }, videoDurationText: '0:08', contentType: 'knowledge' });
-  assert.throws(() => presentation.decorate(video), { code: 'NOT_FOUND', message: '内容已下架' });
-  assert.throws(() => presentation.createCoverState(video), { code: 'NOT_FOUND' });
+  assert.equal(presentation.decorate(video).cardLabelType, 'video');
+  assert.equal(presentation.createCoverState(video).src, video.cover);
   for (const value of [post(), post({ contentType: 'photo', isEditorialContent: true })]) assert.equal(presentation.decorate(value).cardLabel, '');
 });
 
@@ -77,14 +77,14 @@ test('the reviewed hamster original gets a same-photo thumbnail while unknown or
   assert.equal(presentation.applyCoverEvent(fallback, event(fallback, { type: 'error' })).status, 'error');
 });
 
-test('retained original text and photos keep the reviewed image references after video retirement', () => {
+test('original catalogue entries retain reviewed media references after restoring videos', () => {
   const { CURATED_POSTS } = require('../miniprogram/data/curated');
   const baseline = require('../content/batch-004/baseline-runtime-260.json');
   assert.equal(baseline.length, 260);
   const byId = new Map(CURATED_POSTS.map(item => [item.id, item]));
   for (const item of baseline) {
-    if (item.video || item.contentType === 'video') assert.equal(byId.has(item.id), false);
-    else assert.deepEqual(byId.get(item.id).images, item.images, item.id + ' retains its original image references');
+    assert.deepEqual(byId.get(item.id).images, item.images, item.id + ' retains its original image references');
+    if (item.video) assert.deepEqual(byId.get(item.id).video, item.video, item.id + ' retains its reviewed video');
   }
   const originals = baseline.flatMap(item => (item.images || []).filter(src => src.startsWith('https://upload.wikimedia.org/')).map(cover => ({ ...item, cover, isEditorialContent: true })));
   assert.equal(originals.length, 14);
@@ -283,7 +283,6 @@ test('all eight retained named groups reserve their reviewed shapes before loadi
   };
   assert.equal(additions.length, Object.keys(expected).length);
   for (const addition of additions) {
-    if (addition.video || addition.contentType === 'video') { assert.equal(byId.has(addition.id), false); continue; }
     const item = byId.get(addition.id);
     const cover = item.video && item.video.poster || item.images[0];
     for (const id of [item.id, 'catalog-' + item.id]) {

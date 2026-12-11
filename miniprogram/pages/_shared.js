@@ -1,7 +1,6 @@
 const { httpsUrl } = require('../utils/public-url');
 const animalTypes = require('../data/animal-types');
 const contentTopics = require('../data/topics');
-const contentPolicy = require('../data/content-policy');
 const postVisibility = require('../data/post-visibility');
 const api = require('../services/api');
 const nearbyLocation = require('../services/nearby-location');
@@ -175,31 +174,33 @@ function imageCredit(credit) {
   return result;
 }
 function post(item) {
-  if (contentPolicy.isVideoPost(item)) throw Object.assign(new Error('内容已下架'), { code: 'NOT_FOUND' });
   const visibility = postVisibility.selected(item.visibility);
   const placeDistance = item.place && item.place.active !== false ? nearbyLocation.distanceFor(item.place.point) : null;
   const images = Array.isArray(item.images) ? item.images : [];
+  const video = item.video && typeof item.video.url === 'string' ? item.video : null;
+  const videoSeconds = video && Number.isFinite(video.durationSeconds) ? Math.max(0, Math.round(video.durationSeconds)) : 0;
   const coverIndex = Number.isInteger(item.coverIndex) && item.coverIndex >= 0 && item.coverIndex < images.length ? item.coverIndex : 0;
   const kind = ['daily', 'question', 'meetup'].includes(item.kind) ? item.kind : 'daily';
   const title = item.title || '';
   const text = item.text || '';
   const source = publicSource(item.source);
   const imageCredits = Array.isArray(item.imageCredits) ? item.imageCredits.map(imageCredit) : [];
-  const contentType = ['knowledge', 'photo'].includes(item.contentType) ? item.contentType : '';
+  const contentType = ['knowledge', 'photo', 'video'].includes(item.contentType) ? item.contentType : '';
   const isEditorialContent = !!source || item.catalogManaged === true || !!(item.author && item.author.isEditorial);
   const linkedEvent = item.event ? Object.assign({}, item.event, {
     timeText: dateText(item.event.startAt),
     statusText: item.event.status === 'cancelled' ? '已取消' : item.event.startAt <= Date.now() ? '已开始' : '去看看',
     petText: { none: '无需带宠', optional: '可带宠物', dog: '需要带犬' }[item.event.petPolicy] || ''
   }) : null;
-  return Object.assign({}, item, publication(item), { visibility: visibility.id, visibilityText: visibility.name, author: avatar(item.author), images, title, text, kind, coverIndex, source, contentType, isEditorialContent,
+  return Object.assign({}, item, publication(item), { visibility: visibility.id, visibilityText: visibility.name, author: avatar(item.author), images, title, text, kind, coverIndex, source, contentType, isEditorialContent, video,
     placeDistance, placeDistanceText: placeDistance ? '距' + placeDistance.referenceLabel + '直线 ' + placeDistance.label : '',
+    videoDurationText: video ? Math.floor(videoSeconds / 60) + ':' + String(videoSeconds % 60).padStart(2, '0') : '',
     animalTypes: animalTypes.normalize(item.animalTypes), animalLabels: animalTypes.normalize(item.animalTypes).map(id => animalTypes.TYPES.find(type => type.id === id).name),
     imageCredits, hasRequiredCredits: imageCredits.some(credit => credit.requiresAttribution),
-    cover: item.cover || images[coverIndex] || '', topics: contentTopics.normalize(item.topics),
+    cover: video && video.poster || item.cover || images[coverIndex] || '', topics: contentTopics.normalize(item.topics),
     timeText: isEditorialContent ? '' : relative(item.createdAt), commentCount: item.commentCount || 0,
     likeCount: item.likeCount || 0, isLiked: !!item.isLiked, isBookmarked: !!item.isBookmarked,
-    kindText: personalMode ? (isEditorialContent ? (contentType === 'photo' ? '动物影像' : '养宠知识') : '私人记录') : contentType === 'photo' ? '图片分享' : isEditorialContent ? '养宠知识' : { daily: '日常分享', question: '想问问大家', meetup: '一起做点什么' }[kind],
+    kindText: personalMode ? (isEditorialContent ? (video ? '宠物视频' : contentType === 'photo' ? '动物影像' : '养宠知识') : '私人记录') : video ? '视频分享' : contentType === 'photo' ? '图片分享' : isEditorialContent ? '养宠知识' : { daily: '日常分享', question: '想问问大家', meetup: '一起做点什么' }[kind],
     kindSymbol: { daily: '✦', question: '?', meetup: '↗' }[kind],
     displayTitle: title || text || (personalMode ? '留住这一刻' : '分享了一份可爱'), cardText: text || title || (personalMode ? '留住这一刻' : '分享了一份可爱'),
     event: linkedEvent, eventId: item.eventId || '' });

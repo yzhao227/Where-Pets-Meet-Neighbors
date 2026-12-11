@@ -100,14 +100,74 @@ test('friend requests require explicit acceptance and confirmed friends open enc
   assert.equal(page.data.friends.length, 0);
 });
 
-test('the retired group page has no actions, API calls or editable member controls', async t => {
-  const { page, effects } = fixture(t, 'group-create');
-  await page.onLoad(); await page.onShow();
-  assert.deepEqual(effects.calls, []); assert.deepEqual(effects.routes, []);
-  assert.equal(page.createGroup, undefined); assert.equal(page.toggleContact, undefined); assert.equal(page.addFriends, undefined);
-  const markup = fs.readFileSync(path.join(__dirname, '../miniprogram/social/pages/group-create/index.wxml'), 'utf8');
-  assert.match(markup, /群聊功能已下线/); assert.match(markup, /作者主页/);
-  assert.doesNotMatch(markup, /<button|<input|<textarea|bindtap|加好友/);
+test('group creation only selects confirmed friends and retries the identical create attempt without duplicates', async t => {
+  const { page, effects, handlers } = fixture(t, 'group-create');
+  handlers.getFriendHub = () => ({ friends: [person('one'), person('two')], incoming: [{ id: 'unconfirmed', from: person('three') }] });
+  let attempts = 0;
+  handlers.createGroupChat = () => { if (++attempts === 1) throw new Error('仅测试保存连接中断'); return { conversation: { id: 'created&group' } }; };
+  await page.onLoad();
+  page.toggleFriend(event('three'));
+  assert.equal(page.data.selectedCount, 0);
+  page.inputName(input('测试群')); page.toggleFriend(event('one'));
+  await Promise.all([page.createGroup(), page.createGroup()]);
+  assert.equal(attempts, 1);
+  assert.equal(page.data.attemptLocked, true);
+  page.inputName(input('不会改动')); page.toggleFriend(event('two'));
+  assert.equal(page.data.name, '测试群');
+  assert.equal(page.data.selectedCount, 1);
+  await page.createGroup();
+  const requests = effects.calls.filter(call => call.action === 'createGroupChat');
+  assert.deepEqual(requests[0].payload, requests[1].payload);
+  assert.equal(effects.routes.at(-1), '/social/pages/chat/index?id=created%26group');
+  await page.createGroup();
+  assert.equal(attempts, 2);
+});
+
+test('group validation leaves the form editable while retaining its idempotency key until success', async t => {
+  const { page, effects, handlers } = fixture(t, 'group-create');
+  handlers.getFriendHub = () => ({ friends: [person('one')] });
+  handlers.createGroupChat = () => { const error = new Error('仅测试群名不合适'); error.code = 'CONTENT_REJECTED'; throw error; };
+  await page.onLoad();
+  await page.createGroup();
+  assert.equal(effects.calls.some(call => call.action === 'createGroupChat'), false);
+  page.inputName(input('测试群')); page.toggleFriend(event('one')); await page.createGroup();
+  assert.equal(page.data.attemptLocked, false);
+  page.inputName(input('新的测试群')); await page.createGroup();
+  const requests = effects.calls.filter(call => call.action === 'createGroupChat');
+  assert.equal(requests[0].payload.requestId, requests[1].payload.requestId);
+  assert.equal(requests[1].payload.name, '新的测试群');
+});
+
+test('a group created after the form is hidden is retained without background navigation or a duplicate creation', async t => {
+  const { page, effects, handlers } = fixture(t, 'group-create');
+  handlers.getFriendHub = () => ({ friends: [person('one')] });
+  await page.onLoad();
+  page.inputName(input('后台完成测试群')); page.toggleFriend(event('one'));
+  page.onHide(); await page.createGroup();
+  assert.equal(effects.calls.some(call => call.action === 'createGroupChat'), false);
+  await page.onShow();
+  let finish;
+  handlers.createGroupChat = () => new Promise(resolve => { finish = resolve; });
+  const creating = page.createGroup(); page.onHide();
+  finish({ conversation: { id: 'created-hidden', kind: 'group' } }); await creating;
+  assert.equal(page.data.createdConversation.id, 'created-hidden');
+  assert.deepEqual(effects.routes, []);
+  await page.onShow(); page.openCreated(); await page.createGroup();
+  assert.deepEqual(effects.routes, ['/social/pages/chat/index?id=created-hidden']);
+  assert.equal(effects.calls.filter(call => call.action === 'createGroupChat').length, 1);
+});
+
+test('a hidden group form keeps a recoverable verification failure without opening another page', async t => {
+  const { page, effects, handlers } = fixture(t, 'group-create');
+  handlers.getFriendHub = () => ({ friends: [person('one')] });
+  await page.onLoad(); page.inputName(input('核验测试群')); page.toggleFriend(event('one'));
+  let fail;
+  handlers.createGroupChat = () => new Promise((_, reject) => { fail = reject; });
+  const creating = page.createGroup(); page.onHide();
+  fail(Object.assign(new Error('请完成核验'), { code: 'VERIFICATION_REQUIRED' })); await creating;
+  assert.deepEqual(effects.routes, []);
+  assert.equal(page.data.attemptLocked, false); assert.equal(page.data.busy, false);
+  assert.match(page.data.createError, /核验/);
 });
 
 test('chat orders same-timestamp messages by sequence and marks only the messages actually obtained as read', async t => {
@@ -158,7 +218,10 @@ test('chat polling refreshes loaded history to remove hidden records and keeps o
   hidden = true; await page.refresh(true);
   assert.deepEqual(Array.from(page.data.messages, item => item.seq), [7, 8, 10]);
   assert.equal(page.data.conversation.name, '测试宠友');
-  assert.equal(typeof page.toggleMembers, 'undefined'); assert.equal(typeof page.leaveGroup, 'undefined');
+  page.toggleMembers(); assert.equal(page.data.membersOpen, true);
+  assert.deepEqual(Array.from(page.data.members, item => item.id), ['one', 'two']);
+  await page.leaveGroup();
+  assert.equal(effects.calls.some(call => call.action === 'leaveGroup'), false, 'a direct chat cannot be left as a group');
   assert.deepEqual(effects.routes, []);
 });
 
@@ -231,26 +294,55 @@ test('a sent-message acknowledgement interleaved with a refresh cannot preserve 
   assert.equal(page.data.messages.some(item => item.sender.id === 'now-blocked'), false);
 });
 
-test('old group deep links show an unavailable state without displaying, reading or sending group messages', async t => {
+test('saved group deep links can read, send, show members and exit to the inbox', async t => {
   const { page, handlers, effects } = fixture(t, 'chat');
-  handlers.getChatMessages = () => ({ conversation: { id: 'old-group', kind: 'group', name: '旧群', canSend: true }, items: [message(1)], nextCursor: 'older' });
+  handlers.getChatMessages = () => ({ conversation: { id: 'old-group', kind: 'group', name: '旧群', memberCount: 2, canSend: true, members: [person('one'), person('two')] }, items: [message(1)] });
+  handlers.sendChatMessage = () => ({ message: message(2, { isMine: true }) });
+  handlers.leaveGroup = () => ({ success: true });
   await page.onLoad({ id: 'old-group' });
-  assert.match(page.data.error, /停用.*留言/);
-  assert.equal(page.data.conversation, null); assert.equal(page.data.messages.length, 0); assert.equal(page.data.nextCursor, null);
-  page.inputDraft(input('不应发送')); await page.send(); await page.loadEarlier(); await page.markRead(1);
-  assert.equal(effects.calls.some(call => ['readConversation', 'sendChatMessage', 'leaveGroup'].includes(call.action)), false);
-  handlers.getChatMessages = () => { throw Object.assign(new Error('群聊已停用，请查看留言'), { code: 'FEATURE_UNAVAILABLE' }); };
-  await page.refresh(true);
-  assert.match(page.data.error, /停用/); assert.equal(page.data.draft, '');
+  assert.equal(page.data.error, ''); assert.equal(page.data.conversation.kind, 'group');
+  assert.deepEqual(Array.from(page.data.messages, item => item.seq), [1]);
+  assert.deepEqual(effects.calls.find(call => call.action === 'readConversation').payload, { conversationId: 'old-group', throughSeq: 1 });
+  page.toggleMembers(); assert.equal(page.data.membersOpen, true);
+  assert.deepEqual(Array.from(page.data.members, item => item.id), ['one', 'two']);
+  page.inputDraft(input('继续聊宠物')); await page.send();
+  assert.deepEqual(Array.from(page.data.messages, item => item.seq), [1, 2]);
+  assert.equal(effects.calls.find(call => call.action === 'sendChatMessage').payload.conversationId, 'old-group');
+  await page.leaveGroup();
+  assert.deepEqual(effects.calls.find(call => call.action === 'leaveGroup').payload, { conversationId: 'old-group' });
+  assert.deepEqual(effects.routes, ['/pages/messages/index']);
+  assert.equal(page.data.conversation, null); assert.equal(page.data.messages.length, 0); assert.equal(page.data.pending.length, 0);
+  assert.equal(page.data.membersOpen, false); assert.equal(effects.timers.size, 0);
   const markup = fs.readFileSync(path.join(__dirname, '../miniprogram/social/pages/chat/index.wxml'), 'utf8');
-  assert.match(markup, /class="chat-subtitle">留言<\/view>/);
-  assert.doesNotMatch(markup, /toggleMembers|leaveGroup|membersOpen|私聊|聊天|群聊/);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(__dirname, '../miniprogram/social/pages/chat/index.json'), 'utf8')).navigationBarTitleText, '留言');
+  assert.match(markup, /一对一留言/); assert.match(markup, /bindtap="toggleMembers"/); assert.match(markup, /bindtap="leaveGroup"/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(__dirname, '../miniprogram/social/pages/chat/index.json'), 'utf8')).navigationBarTitleText, '聊天');
 });
 
-test('a non-direct history page clears the conversation and a late send acknowledgement cannot restore it', async t => {
+test('a completed group exit invalidates late history and message acknowledgements even when the page was hidden', async t => {
   const { page, handlers, effects } = fixture(t, 'chat');
-  handlers.getChatMessages = payload => ({ conversation: { id: 'chat', kind: payload.cursor ? 'group' : 'direct', canSend: true }, items: [message(payload.cursor ? 1 : 2)], nextCursor: payload.cursor ? null : 'older' });
+  const conversation = { id: 'group', kind: 'group', canSend: true };
+  handlers.getChatMessages = () => ({ conversation, items: [message(1)] });
+  await page.onLoad({ id: 'group' }); await page.onShow();
+  let finishHistory, finishSend, finishLeave;
+  handlers.getChatMessages = () => new Promise(resolve => { finishHistory = resolve; });
+  handlers.sendChatMessage = () => new Promise(resolve => { finishSend = resolve; });
+  handlers.leaveGroup = () => new Promise(resolve => { finishLeave = resolve; });
+  const refreshing = page.refresh(true);
+  page.inputDraft(input('退出前发送')); const sending = page.send();
+  const leaving = page.leaveGroup(); await flush(); page.onHide();
+  finishLeave({ success: true }); await leaving;
+  finishHistory({ conversation, items: [message(1), message(2)] });
+  finishSend({ message: message(3, { isMine: true }) });
+  await Promise.all([refreshing, sending]);
+  assert.equal(page.data.conversation, null); assert.equal(page.data.messages.length, 0); assert.equal(page.data.pending.length, 0);
+  assert.equal(page.data.draft, ''); assert.equal(effects.timers.size, 0);
+  assert.deepEqual(effects.routes, []);
+  assert.equal(effects.calls.filter(call => call.action === 'readConversation').at(-1).payload.throughSeq, 1);
+});
+
+test('an unsupported history type clears the conversation and a late send acknowledgement cannot restore it', async t => {
+  const { page, handlers, effects } = fixture(t, 'chat');
+  handlers.getChatMessages = payload => ({ conversation: { id: 'chat', kind: payload.cursor ? 'unknown' : 'direct', canSend: true }, items: [message(payload.cursor ? 1 : 2)], nextCursor: payload.cursor ? null : 'older' });
   await page.onLoad({ id: 'chat' });
   let finish;
   handlers.sendChatMessage = () => new Promise(resolve => { finish = resolve; });

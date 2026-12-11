@@ -70,6 +70,19 @@ async function direct(f, from = 'alice', to = 'bob') {
 }
 const send = (f, who, conversationId, text, requestId) => f.call(who, 'sendChatMessage', { conversationId, text, requestId });
 
+function duringNextChatScan(f, conversationId, change) {
+  const find = f.repository.find.bind(f.repository);
+  let pending = true;
+  f.repository.find = async (table, filters, options) => {
+    const records = await find(table, filters, options);
+    if (pending && table === 'chat_messages' && filters.conversationId === conversationId) {
+      pending = false;
+      await change();
+    }
+    return records;
+  };
+}
+
 async function legacyGroup(f) {
   const id = 'legacy-group', memberIds = ['alice', 'bob', 'charlie'].map(idFor), memberLifecycles = {};
   for (const memberId of memberIds) memberLifecycles[memberId] = (await f.repository.get('users', memberId)).lifecycleId;
@@ -179,30 +192,36 @@ test('cloud private chats reject editorial and inactive users and stale lifecycl
   assert.notEqual((await f.call('alice', 'openDirectChat', { targetId: bob._id })).conversation.id, chat);
 });
 
-test('cloud retired group APIs preserve existing data and never expose group history or unread counts', async () => {
-  const f = await fixture(); await friend(f);
-  const group = await legacyGroup(f);
-  const chat = (await f.call('alice', 'openDirectChat', { targetId: idFor('bob') })).conversation.id;
-  await send(f, 'bob', chat, '仍可见的私聊', 'direct');
-  const tables = ['conversations', 'chat_messages', 'chat_reads', 'friendships'];
-  const before = await Promise.all(tables.map(table => f.repository.find(table, {}, { limit: 100 })));
-  for (const who of ['alice', 'charlie']) {
-    if (who === 'charlie') await f.repository.remove('identities', idFor(who));
-    await rejects(f.call(who, 'createGroupChat', { name: '下线群聊', memberIds: [idFor('bob')], requestId: 'new-group' }), 'FEATURE_UNAVAILABLE');
-    for (const action of ['getChatMessages', 'readConversation', 'sendChatMessage', 'leaveGroup']) {
-      await rejects(f.call(who, action, { conversationId: group, text: '不能发送', requestId: 'disabled', throughSeq: 2 }), 'FEATURE_UNAVAILABLE');
-    }
+test('cloud groups validate confirmed friends and every blocked pair, creation retries are stable, and departing owners lose access', async () => {
+  const f = await fixture(); await friend(f); await friend(f, 'alice', 'charlie');
+  for (const memberIds of [[], [idFor('alice')], [idFor('bob'), idFor('bob')], Array.from({ length: 20 }, (_, index) => 'member' + index)]) {
+    await rejects(f.call('alice', 'createGroupChat', { name: '猫咪小队', memberIds, requestId: 'invalid' }), 'INVALID_INPUT');
   }
-  const list = await f.call('alice', 'listConversations', { limit: 1 });
-  assert.deepEqual(list.items.map(item => item.id), [chat]); assert.equal(list.unreadCount, 1); assert.equal(list.nextCursor, undefined);
-  const search = await f.call('alice', 'listConversations', { query: 'LEGACY_GROUP_ONLY' });
-  assert.deepEqual(search.items, []); assert.equal(search.unreadCount, 1);
-  assert.deepEqual(await Promise.all(tables.map(table => f.repository.find(table, {}, { limit: 100 }))), before);
-  await rejects(f.call('alice', 'listChatContacts'), 'UNKNOWN_ACTION');
+  await rejects(f.call('alice', 'createGroupChat', { name: '猫咪小队', memberIds: [idFor('diana')], requestId: 'nonfriend' }), 'FRIEND_REQUIRED');
+  await f.call('bob', 'blockUser', { userId: idFor('charlie'), block: true });
+  await rejects(f.call('alice', 'createGroupChat', { name: '猫咪小队', memberIds: [idFor('bob'), idFor('charlie')], requestId: 'blocked' }), 'MEMBER_UNAVAILABLE');
+  await f.call('bob', 'blockUser', { userId: idFor('charlie'), block: false });
+  const payload = { name: '猫咪小队', memberIds: [idFor('bob'), idFor('charlie')], requestId: 'group-one' };
+  const created = await Promise.all([f.call('alice', 'createGroupChat', payload), f.call('alice', 'createGroupChat', payload)]);
+  const id = created[0].conversation.id; assert.equal(created[1].conversation.id, id); assert.equal(created[0].conversation.memberCount, 3);
+  await rejects(f.call('alice', 'createGroupChat', { ...payload, name: '变更名称' }), 'IDEMPOTENCY_CONFLICT');
+  await send(f, 'bob', id, '大家好', 'hello');
+  assert.equal((await f.call('charlie', 'getChatMessages', { conversationId: id })).items[0].sender.id, idFor('bob'));
+  await rejects(send(f, 'diana', id, '猜到编号', 'not-member'), 'NOT_FOUND');
+  await f.call('alice', 'leaveGroup', { conversationId: id });
+  await f.call('alice', 'leaveGroup', { conversationId: id });
+  const continued = await f.call('bob', 'getChatMessages', { conversationId: id });
+  assert.equal(continued.conversation.ownerId, idFor('bob')); assert.equal(continued.conversation.memberCount, 2);
+  await rejects(f.call('alice', 'getChatMessages', { conversationId: id }), 'NOT_FOUND');
+  await rejects(f.call('alice', 'createGroupChat', payload), 'NOT_FOUND');
+  await f.call('bob', 'leaveGroup', { conversationId: id });
+  await f.call('charlie', 'leaveGroup', { conversationId: id });
+  assert.equal((await f.repository.get('conversations', id)).status, 'closed');
+  assert.deepEqual((await f.call('charlie', 'listConversations')).items, []);
 });
 
 test('cloud direct search filters blocked conversations and keeps unread totals global across pages', async () => {
-  const f = await fixture(); const directChat = await direct(f); await legacyGroup(f);
+  const f = await fixture(); const directChat = await direct(f);
   const visibleChat = (await f.call('alice', 'openDirectChat', { targetId: idFor('charlie') })).conversation;
   const another = (await f.call('alice', 'openDirectChat', { targetId: idFor('diana') })).conversation;
   await send(f, 'bob', directChat.id, 'ONLY_BLOCKED_DIRECT', 'direct');
@@ -230,6 +249,101 @@ test('cloud direct search filters blocked conversations and keeps unread totals 
   assert.equal((await f.call('alice', 'getChatMessages', { conversationId: directChat.id })).conversation.canSend, true);
 });
 
+test('cloud groups filter blocked member identities, text, previews and unread counts while other members remain visible', async () => {
+  const f = await fixture(); await friend(f); await friend(f, 'alice', 'charlie');
+  const id = (await f.call('alice', 'createGroupChat', { name: '周末宠友群', memberIds: [idFor('bob'), idFor('charlie')], requestId: 'privacy-group' })).conversation.id;
+  await send(f, 'charlie', id, 'VISIBLE_GROUP_MESSAGE', 'visible');
+  const visibleAt = (await f.call('alice', 'listConversations')).items[0].updatedAt;
+  f.advance(); await send(f, 'bob', id, 'BLOCKED_GROUP_MESSAGE', 'blocked');
+  assert.equal((await f.call('alice', 'listConversations')).unreadCount, 2);
+  await f.call('bob', 'blockUser', { userId: idFor('alice'), block: true });
+  const list = await f.call('alice', 'listConversations');
+  assert.equal(list.items.length, 1); assert.equal(list.unreadCount, 1);
+  assert.equal(list.items[0].lastText, 'VISIBLE_GROUP_MESSAGE'); assert.equal(list.items[0].updatedAt, visibleAt);
+  const history = await f.call('alice', 'getChatMessages', { conversationId: id });
+  assert.deepEqual(history.items.map(item => item.sender.id), [idFor('charlie')]);
+  assert.deepEqual(history.conversation.members.map(item => item.id).sort(), [idFor('alice'), idFor('charlie')].sort());
+  assert.equal(history.conversation.canSend, true);
+  for (const query of ['BLOCKED_GROUP_MESSAGE', 'catbuddy', 'PRIVATE_BIO']) {
+    const result = await f.call('alice', 'listConversations', { query });
+    assert.deepEqual(result.items, []); assert.equal(result.unreadCount, 1);
+  }
+  assert.equal((await f.call('alice', 'listConversations', { query: '周末宠友群' })).items[0].id, id);
+  assert.equal((await f.call('charlie', 'getChatMessages', { conversationId: id })).items.length, 2);
+  await send(f, 'alice', id, '只向可见成员展示', 'reply');
+  assert.equal((await f.call('bob', 'getChatMessages', { conversationId: id })).items.some(item => item.sender.id === idFor('alice')), false);
+  await f.call('alice', 'readConversation', { conversationId: id, throughSeq: 3 });
+  assert.equal((await f.call('alice', 'listConversations')).unreadCount, 0);
+});
+
+test('cloud in-flight group history filters a block completed during the message scan and recomputes its preview and unread count', async () => {
+  const f = await fixture(); await friend(f); await friend(f, 'alice', 'charlie');
+  const id = (await f.call('alice', 'createGroupChat', { name: '扫描中的群聊', memberIds: [idFor('bob'), idFor('charlie')], requestId: 'scan-block' })).conversation.id;
+  await send(f, 'charlie', id, 'VISIBLE_DURING_SCAN', 'visible');
+  const visibleAt = (await f.call('alice', 'getChatMessages', { conversationId: id })).conversation.updatedAt;
+  f.advance(); await send(f, 'bob', id, 'HIDDEN_DURING_SCAN', 'hidden');
+  duringNextChatScan(f, id, () => f.call('bob', 'blockUser', { userId: idFor('alice'), block: true }));
+  const history = await f.call('alice', 'getChatMessages', { conversationId: id });
+  assert.deepEqual(history.items.map(item => item.text), ['VISIBLE_DURING_SCAN']);
+  assert.deepEqual(history.conversation.members.map(item => item.id).sort(), [idFor('alice'), idFor('charlie')].sort());
+  assert.equal(history.conversation.lastText, 'VISIBLE_DURING_SCAN');
+  assert.equal(history.conversation.updatedAt, visibleAt); assert.equal(history.conversation.unreadCount, 1);
+});
+
+test('cloud in-flight group search cannot match text or count unread messages from a member blocked during the scan', async () => {
+  const f = await fixture(); await friend(f); await friend(f, 'alice', 'charlie');
+  const id = (await f.call('alice', 'createGroupChat', { name: '扫描搜索测试群', memberIds: [idFor('bob'), idFor('charlie')], requestId: 'scan-search' })).conversation.id;
+  await send(f, 'charlie', id, '仍可见', 'visible');
+  await send(f, 'bob', id, 'HIDDEN_SEARCH_NEEDLE', 'hidden');
+  duringNextChatScan(f, id, () => f.call('alice', 'blockUser', { userId: idFor('bob'), block: true }));
+  const result = await f.call('alice', 'listConversations', { query: 'HIDDEN_SEARCH_NEEDLE' });
+  assert.deepEqual(result.items, []); assert.equal(result.unreadCount, 1);
+});
+
+test('cloud in-flight group history drops cached messages and identities from an account deleted and recreated during the scan', async () => {
+  const f = await fixture(); await friend(f); await friend(f, 'alice', 'charlie');
+  const id = (await f.call('alice', 'createGroupChat', { name: '账号生命周期测试群', memberIds: [idFor('bob'), idFor('charlie')], requestId: 'scan-account' })).conversation.id;
+  await send(f, 'charlie', id, '保留其他成员的文字', 'visible');
+  f.advance(); await send(f, 'bob', id, 'DELETED_ACCOUNT_TEXT', 'deleted');
+  const oldLife = (await f.repository.get('users', idFor('bob'))).lifecycleId;
+  duringNextChatScan(f, id, async () => {
+    await f.call('bob', 'deleteAccount'); await f.call('bob', 'bootstrap');
+    await f.call('bob', 'verifyPhone', { code: 'test-bob', consent });
+    await f.call('bob', 'updateProfile', { nickname: 'REPLACEMENT_ACCOUNT', publicProfile: true });
+  });
+  const history = await f.call('alice', 'getChatMessages', { conversationId: id });
+  assert.notEqual((await f.repository.get('users', idFor('bob'))).lifecycleId, oldLife);
+  assert.deepEqual(history.items.map(item => item.text), ['保留其他成员的文字']);
+  assert.deepEqual(history.conversation.members.map(item => item.id).sort(), [idFor('alice'), idFor('charlie')].sort());
+  assert.equal(history.conversation.memberCount, 2); assert.equal(history.conversation.unreadCount, 1);
+  assert.equal(history.conversation.lastText, '保留其他成员的文字');
+  await rejects(f.call('bob', 'getChatMessages', { conversationId: id }), 'NOT_FOUND');
+});
+
+test('cloud in-flight group snapshots use the current owner and member list after another member exits', async () => {
+  const f = await fixture(); await friend(f); await friend(f, 'alice', 'charlie');
+  const id = (await f.call('alice', 'createGroupChat', { name: '群主退出测试群', memberIds: [idFor('bob'), idFor('charlie')], requestId: 'scan-owner' })).conversation.id;
+  await send(f, 'alice', id, '退出前留下的历史', 'history');
+  duringNextChatScan(f, id, () => f.call('alice', 'leaveGroup', { conversationId: id }));
+  const history = await f.call('bob', 'getChatMessages', { conversationId: id });
+  assert.equal(history.conversation.ownerId, idFor('bob')); assert.equal(history.conversation.memberCount, 2);
+  assert.deepEqual(history.conversation.members.map(item => item.id).sort(), [idFor('bob'), idFor('charlie')].sort());
+  assert.deepEqual(history.items.map(item => item.text), ['退出前留下的历史']);
+  assert.equal(history.conversation.canSend, true);
+});
+
+test('cloud in-flight reads remain inaccessible when the reader leaves a group or the direct peer blocks them during scanning', async () => {
+  const f = await fixture(); const chat = await direct(f);
+  await send(f, 'bob', chat.id, '不可返回的私聊', 'direct-history');
+  duringNextChatScan(f, chat.id, () => f.call('bob', 'blockUser', { userId: idFor('alice'), block: true }));
+  await rejects(f.call('alice', 'getChatMessages', { conversationId: chat.id }), 'NOT_FOUND');
+  await friend(f, 'alice', 'charlie');
+  const id = (await f.call('alice', 'createGroupChat', { name: '当前成员退出测试群', memberIds: [idFor('charlie')], requestId: 'scan-reader' })).conversation.id;
+  await send(f, 'charlie', id, '不可返回的群聊', 'group-history');
+  duringNextChatScan(f, id, () => f.call('alice', 'leaveGroup', { conversationId: id }));
+  await rejects(f.call('alice', 'getChatMessages', { conversationId: id }), 'NOT_FOUND');
+});
+
 test('cloud social writes require verification and moderation while private reads and relation removal stay available', async () => {
   const f = await fixture({ moderateText: async text => { if (text.includes('REJECT')) throw Object.assign(new Error('内容未通过审核'), { code: 'CONTENT_REJECTED' }); } });
   await rejects(f.call('alice', 'sendFriendRequest', { targetId: idFor('bob'), note: 'REJECT申请' }), 'CONTENT_REJECTED');
@@ -237,16 +351,26 @@ test('cloud social writes require verification and moderation while private read
   const chat = await direct(f);
   await rejects(send(f, 'alice', chat.id, 'REJECT正文', 'reject'), 'CONTENT_REJECTED');
   assert.equal((await f.call('alice', 'getChatMessages', { conversationId: chat.id })).items.length, 0);
+  await rejects(f.call('alice', 'createGroupChat', { name: 'REJECT群名', memberIds: [idFor('bob')], requestId: 'reject-group' }), 'CONTENT_REJECTED');
+  assert.equal((await f.repository.find('conversations', { kind: 'group' })).length, 0);
+  const group = (await f.call('alice', 'createGroupChat', { name: '核验测试群', memberIds: [idFor('bob')], requestId: 'verified-group' })).conversation.id;
+  await send(f, 'bob', group, '已有群消息', 'group-first');
   await f.call('charlie', 'sendFriendRequest', { targetId: idFor('alice') });
   const incoming = (await f.call('alice', 'getFriendHub')).incoming[0];
   await f.repository.remove('identities', idFor('alice'));
   for (const [action, payload] of [
     ['sendFriendRequest', { targetId: idFor('diana') }], ['respondFriendRequest', { requestId: incoming.id, accept: true }],
     ['openDirectChat', { targetId: idFor('bob') }],
+    ['createGroupChat', { name: '未核验群', memberIds: [idFor('bob')], requestId: 'unverified-group' }],
+    ['sendChatMessage', { conversationId: group, text: '未核验群消息', requestId: 'group-unverified' }],
     ['sendChatMessage', { conversationId: chat.id, text: '未核验消息', requestId: 'unverified' }]
   ]) await rejects(f.call('alice', action, payload), 'VERIFICATION_REQUIRED');
   await f.call('alice', 'getChatMessages', { conversationId: chat.id });
   await f.call('alice', 'readConversation', { conversationId: chat.id, throughSeq: 0 });
+  const groupHistory = await f.call('alice', 'getChatMessages', { conversationId: group });
+  assert.equal(groupHistory.items.length, 1); assert.equal(groupHistory.conversation.canSend, false);
+  await f.call('alice', 'leaveGroup', { conversationId: group });
+  await rejects(f.call('alice', 'getChatMessages', { conversationId: group }), 'NOT_FOUND');
   await f.call('alice', 'respondFriendRequest', { requestId: incoming.id, accept: false });
   await f.call('alice', 'removeFriend', { targetId: idFor('bob') });
   assert.ok(f.checks.some(check => check.text === 'REJECT正文' && check.openid === 'alice'));
@@ -276,7 +400,11 @@ test('cloud account deletion clears social data and cannot transfer old chat mem
   const history = await f.call('bob', 'getChatMessages', { conversationId: chat.id });
   assert.deepEqual(history.items.map(item => item.text), ['其他成员保留的历史']); assert.equal(history.conversation.canSend, false);
   assert.equal((await f.repository.get('conversations', group)).ownerId, idFor('bob'));
-  await rejects(f.call('bob', 'getChatMessages', { conversationId: group }), 'FEATURE_UNAVAILABLE');
+  const retainedGroup = await f.call('bob', 'getChatMessages', { conversationId: group });
+  assert.equal(retainedGroup.conversation.ownerId, idFor('bob'));
+  assert.equal(retainedGroup.conversation.members.some(item => item.id === idFor('alice')), false);
+  assert.deepEqual(retainedGroup.items.map(item => item.sender.id), [idFor('bob')]);
+  assert.equal(retainedGroup.items[0].text, 'LEGACY_GROUP_ONLY');
   for (const table of ['friend_requests', 'friendships', 'chat_reads']) {
     const rows = await f.repository.find(table, {}, { limit: 100 });
     assert.ok(rows.every(row => row.userId !== idFor('alice') && row.fromId !== idFor('alice') && row.toId !== idFor('alice') && !(row.memberIds || []).includes(idFor('alice'))));
@@ -313,5 +441,5 @@ test('social database requirements and mutation rate limits are registered consi
     const collection = schema.collections.find(item => item.name === 'yb_' + name);
     assert.deepEqual(collection.rules, { read: false, write: false }); assert.ok(collection.indexes.length);
   }
-  for (const action of ['sendFriendRequest', 'respondFriendRequest', 'openDirectChat', 'sendChatMessage']) assert.ok(DEFAULT_RATE_LIMITS[action]);
+  for (const action of ['sendFriendRequest', 'respondFriendRequest', 'openDirectChat', 'sendChatMessage', 'createGroupChat']) assert.ok(DEFAULT_RATE_LIMITS[action]);
 });

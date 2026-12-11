@@ -32,18 +32,22 @@
           <view wx:if="{{item.coverState === 'loading'}}" class="media-placeholder media-loading"><view class="placeholder-picture" aria-hidden="true"></view><text>图片加载中</text></view>
           <view wx:elif="{{item.coverState === 'error'}}" class="media-placeholder media-error"><view class="placeholder-picture" aria-hidden="true"></view><text>图片暂未加载</text><button class="retry-cover" catchtap="retryCover" data-id="{{item.id}}" data-src="{{item.coverSrc}}" data-attempt="{{item.coverAttempt}}" aria-label="重试加载图片：{{item.displayTitle}}">重试</button></view>
           <text wx:if="{{item.cardLabel}}" class="cover-kind kind-{{item.cardLabelType}}">{{item.cardLabel}}</text>
-          <text wx:if="{{item.imageCount > 1}}" class="photo-count">{{item.imageCount}} 图</text>
-          <view wx:if="{{item.place && item.place.active !== false}}" class="cover-place" catchtap="openPlace" data-id="{{item.place.id}}" aria-label="查看地点：{{item.place.title}}"><text>⌖ {{item.place.title}}</text></view>
+          <text wx:if="{{!item.video && item.imageCount > 1}}" class="photo-count">{{item.imageCount}} 图</text>
+          <view wx:if="{{item.video}}" class="video-mark" aria-label="视频，时长{{item.videoDurationText}}">▷ {{item.videoDurationText}}</view>
+          <view wx:if="{{item.place && item.place.active !== false}}" class="cover-place {{item.video ? 'above-video' : ''}}" catchtap="openPlace" data-id="{{item.place.id}}" aria-label="查看地点：{{item.place.title}}"><text>⌖ {{item.place.title}}</text></view>
         </view>
+        <view wx:elif="{{item.video}}" class="video-cover-fallback"><text>▷</text><view>视频 · {{item.videoDurationText}}</view></view>
         <view wx:else class="text-cover text-{{item.kind}}"><view class="text-cover-kicker"><text>{{item.kindSymbol}}</text> {{item.cardLabel || (personalMode ? '精选内容' : '日常分享')}}</view><view class="text-cover-copy">{{item.cardText}}</view></view>
         <view class="discovery-body">
-          <view wx:if="{{item.coverSrc}}" class="discovery-title">{{item.displayTitle}}</view>
-          <view wx:if="{{(!personalMode && item.circle && item.circle.name) || item.topics.length}}" class="discovery-labels">
-            <view wx:if="{{!personalMode && item.circle && item.circle.name}}" class="discovery-label circle-label" catchtap="openCircle" data-id="{{item.circle.id}}" aria-label="查看分类：{{item.circle.name}}"><text class="label-symbol">◎</text><text class="label-name">{{item.circle.name}}</text></view>
-            <view wx:if="{{item.topics.length}}" class="discovery-label topic-label" catchtap="selectTopic" data-topic="{{item.topics[0]}}" aria-label="查看话题：{{item.topics[0]}}"><text class="label-symbol">#</text><text class="label-name">{{item.topics[0]}}</text></view>
+          <view wx:if="{{item.coverSrc || item.video}}" class="discovery-title">{{item.displayTitle}}</view>
+          <view wx:if="{{!personalMode || item.topics.length}}" class="discovery-footer {{personalMode ? 'labels-only' : ''}}">
+            <view wx:if="{{(!personalMode && item.circle && item.circle.name) || item.topics.length}}" class="discovery-labels">
+              <view wx:if="{{!personalMode && item.circle && item.circle.name}}" class="discovery-label circle-label" catchtap="openCircle" data-id="{{item.circle.id}}" aria-label="查看分类：{{item.circle.name}}"><text class="label-symbol">◎</text><text class="label-name">{{item.circle.name}}</text></view>
+              <view wx:if="{{item.topics.length}}" class="discovery-label topic-label" catchtap="selectTopic" data-topic="{{item.topics[0]}}" aria-label="查看话题：{{item.topics[0]}}"><text class="label-symbol">#</text><text class="label-name">{{item.topics[0]}}</text></view>
+            </view>
+            <button wx:if="{{!personalMode}}" class="card-like {{item.isLiked ? 'liked' : ''}}" catchtap="like" data-id="{{item.id}}" disabled="{{busy}}" aria-label="{{(item.isLiked ? '取消点赞' : '点赞') + (item.likeCount ? '，已有 ' + item.likeCount + ' 个赞' : '')}}"><text>{{item.isLiked ? '♥' : '♡'}}</text><text wx:if="{{item.likeCount > 0}}" class="like-count">{{item.likeCount}}</text></button>
           </view>
           <view wx:if="{{!personalMode && item.event}}" class="discovery-event" catchtap="openEvent" data-id="{{item.event.id}}">↗ {{item.event.status === 'cancelled' ? '关联活动已取消' : '查看关联活动'}}</view>
-          <view wx:if="{{!personalMode}}" class="discovery-footer"><view class="discovery-author" catchtap="openAuthor" data-id="{{item.author.id}}" aria-label="查看作者：{{item.author.nickname}}"><image src="{{item.author.avatar}}" mode="aspectFill"/><text class="author-name-line">{{item.author.nickname}}</text></view><button class="card-like {{item.isLiked ? 'liked' : ''}}" catchtap="like" data-id="{{item.id}}" disabled="{{busy}}" aria-label="{{(item.isLiked ? '取消点赞' : '点赞') + (item.likeCount ? '，已有 ' + item.likeCount + ' 个赞' : '')}}"><text>{{item.isLiked ? '♥' : '♡'}}</text><text wx:if="{{item.likeCount > 0}}" class="like-count">{{item.likeCount}}</text></button></view>
         </view>
       </view>
     </view>

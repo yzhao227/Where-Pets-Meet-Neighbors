@@ -52,8 +52,8 @@ function inboxView(data) {
   const includeNotes = ['all', 'comments'].includes(data.category);
   const rows = (data.items || []).map(item => ({ ...item, rowKey: 'notification:' + item.id, entryType: 'notification', timelineAt: timelineTime(item, 'notification'),
     sourceLabel: ({ comment: '内容评论', reply: '内容回复', like: '点赞', bookmark: '收藏', follow: '新增关注' })[item.kind] || '系统通知' }));
-  if (includeNotes) directChats(data.conversations).forEach(item => rows.push({ ...item, rowKey: 'conversation:' + item.id, entryType: 'conversation',
-    timelineAt: timelineTime(item, 'conversation'), sourceLabel: '一对一留言', displayTitle: item.name || '宠友留言', summaryText: item.lastText || '暂无留言内容', isRead: !(item.unreadCount > 0) }));
+  if (includeNotes) visibleChats(data.conversations).forEach(item => rows.push({ ...item, rowKey: 'conversation:' + item.id, entryType: 'conversation',
+    timelineAt: timelineTime(item, 'conversation'), sourceLabel: item.kind === 'group' ? '群聊' : '一对一留言', displayTitle: item.name || '宠友留言', summaryText: item.lastText || '暂无留言内容', isRead: !(item.unreadCount > 0) }));
   const sources = inboxSources(data), active = sources.filter(source => source.cursor && !source.error);
   const boundaries = active.map(source => source.frontier).filter(Boolean).sort(timelineCompare);
   const boundary = boundaries[0];
@@ -61,7 +61,7 @@ function inboxView(data) {
   const combined = rows.sort(timelineCompare);
   return { inboxItems: unknownBoundary ? [] : boundary ? combined.filter(item => timelineCompare(item, boundary) <= 0) : combined,
     inboxUnreadCount: combinedCount(data.unreadCount, data.chatUnreadCount), hasMoreInbox: active.length > 0,
-    inboxError: sources.filter(source => source.error).map(source => (source.type === 'notification' ? '通知：' : '一对一留言：') + source.error).join('；'),
+    inboxError: sources.filter(source => source.error).map(source => (source.type === 'notification' ? '通知：' : '聊天：') + source.error).join('；'),
     notificationCategories: notificationCategories.map(item => {
       const total = item.id === 'comments' ? combinedCount(data.categoryUnread.comments, data.chatUnreadCount) : count(data.categoryUnread[item.id]);
       return { ...item, unreadCount: total, badge: total > 99 ? '99+' : total > 0 ? String(total) : '' };
@@ -84,7 +84,7 @@ function decorate(item) {
 function chatView(item) {
   return { ...item, initial: Array.from(item.name || '留')[0], timeText: item.lastAt ? s.relative(item.lastAt) : '', badge: item.unreadCount > 99 ? '99+' : String(item.unreadCount || '') };
 }
-function directChats(items) { return (items || []).filter(item => item && item.kind === 'direct'); }
+function visibleChats(items) { return (items || []).filter(item => item && ['direct', 'group'].includes(item.kind)); }
 function ownerOf(boot) { return boot && boot.user && boot.user.id ? boot.mode + ':' + boot.user.id : ''; }
 function accountUnavailable(error) { return ['AUTH_REQUIRED', 'ACCOUNT_UNAVAILABLE'].includes(error.code); }
 function retainRows(previous, incoming, decorateRow, complete) {
@@ -147,7 +147,7 @@ s.register({
     const { category, query } = this.data;
     const retain = options.retain === true && this._loaded && !this.data.error && !!this._owner;
     const owner = this._owner;
-    const previous = { items: this.data.items, nextCursor: this.data.nextCursor, conversations: directChats(this.data.conversations),
+    const previous = { items: this.data.items, nextCursor: this.data.nextCursor, conversations: visibleChats(this.data.conversations),
       conversationCursor: this.data.conversationCursor, notificationFrontier: this.data.notificationFrontier, conversationFrontier: this.data.conversationFrontier };
     const messagePages = (this._messagePages || [null]).slice(), conversationPages = (this._conversationPages || [null]).slice();
     this._conversationMoreId = (this._conversationMoreId || 0) + 1;
@@ -180,7 +180,7 @@ s.register({
               return { ...(sameOwner ? {} : { items: [], nextCursor: null, notificationFrontier: null, ...counts({}) }), notificationError: error.message || '通知暂时未能加载，请重试' };
             }),
           readPages('listConversations', { query }, sameOwner ? previous.conversations : [], conversationPages.length, current)
-            .then(result => ({ conversations: sameOwner ? retainRows(previous.conversations, directChats(result.pages.flatMap(page => page.items || [])), chatView, result.complete) : directChats(result.pages[0].items).map(chatView),
+            .then(result => ({ conversations: sameOwner ? retainRows(previous.conversations, visibleChats(result.pages.flatMap(page => page.items || [])), chatView, result.complete) : visibleChats(result.pages[0].items).map(chatView),
               conversationCursor: sameOwner && previous.conversations.length ? previous.conversationCursor : result.pages[0].nextCursor || null,
               conversationFrontier: sameOwner && previous.conversations.length ? previous.conversationFrontier : frontier(result.pages[0], 'conversation'),
               chatUnreadCount: count(result.pages[0].unreadCount), socialError: '' }))
@@ -324,8 +324,8 @@ s.register({
       const result = await s.api.call('listConversations', { query: this.data.query, cursor });
       if (this._closed || this._hidden || id !== this._conversationMoreId) return;
       if (result.nextCursor && (result.nextCursor === cursor || (this._conversationPages || []).includes(result.nextCursor))) throw new Error('留言分页暂时不可用，请刷新后重试');
-      const merged = new Map(directChats(this.data.conversations).map(item => [item.id, item]));
-      directChats(result.items).forEach(item => merged.set(item.id, chatView(item)));
+      const merged = new Map(visibleChats(this.data.conversations).map(item => [item.id, item]));
+      visibleChats(result.items).forEach(item => merged.set(item.id, chatView(item)));
       this._conversationPages = Array.from(new Set([...(this._conversationPages || [null]), cursor]));
       safe(this, { conversations: Array.from(merged.values()), conversationCursor: result.nextCursor || null, conversationFrontier: frontier(result, 'conversation'), chatUnreadCount: count(result.unreadCount), socialError: '' });
     } catch (error) {
@@ -341,8 +341,10 @@ s.register({
   openConversation(event) {
     if (this._closed || this._hidden || this.data.busy) return;
     const item = this.data.conversations.find(value => value.id === event.currentTarget.dataset.id);
-    if (item && item.kind === 'direct') this.navigate('/social/pages/chat/index?id=' + encodeURIComponent(item.id));
+    if (item && ['direct', 'group'].includes(item.kind)) this.navigate('/social/pages/chat/index?id=' + encodeURIComponent(item.id));
   },
+  openFriends() { if (!this._closed && !this._hidden && !this.data.busy) this.navigate('/social/pages/friends/index'); },
+  createGroup() { if (!this._closed && !this._hidden && !this.data.busy) this.navigate('/social/pages/group-create/index'); },
   discoverContent() {
     if (this._closed || this._hidden || this.data.busy) return;
     wx.switchTab({ url: '/pages/community/index', fail: () => { if (!this._closed && !this._hidden) s.toast('暂时无法打开，请稍后重试'); } });

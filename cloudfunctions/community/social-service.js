@@ -73,7 +73,7 @@ function createSocialService({ repository: repo, now, fail, requireUser, require
     const me = await requireChatUser(access, ctx);
     const conversation = await access.get('conversations', id);
     if (!conversation || conversation.status !== 'active' || !matchesLife(conversation, me)) fail('NOT_FOUND', '会话不存在或你已退出');
-    if (conversation.kind !== 'direct') fail('FEATURE_UNAVAILABLE', '群聊功能已下线，请从作者主页给对方留言');
+    if (!['direct', 'group'].includes(conversation.kind)) fail('NOT_FOUND', '会话类型不可用');
     if (verified) await requireChatUser(access, ctx, true);
     if (conversation.kind === 'direct') for (const memberId of conversation.memberIds) {
       if (memberId !== ctx.userId && await blocked(access, ctx.userId, memberId)) fail('NOT_FOUND', '会话不存在或不可见');
@@ -84,6 +84,7 @@ function createSocialService({ repository: repo, now, fail, requireUser, require
     const me = await access.get('users', ctx.userId);
     if (!me || me.status !== 'active' || me.isEditorial || !matchesLife(conversation, me)) return false;
     if ((await verificationFor(access, ctx.userId)).status !== 'phone_verified') return false;
+    if (conversation.kind === 'group') return true;
     if (conversation.kind !== 'direct') return false;
     if (conversation.memberIds.length !== 2) return false;
     const otherId = conversation.memberIds.find(id => id !== ctx.userId);
@@ -91,35 +92,41 @@ function createSocialService({ repository: repo, now, fail, requireUser, require
     return !!other;
   }
   async function chatSnapshot(ctx, id) {
-    const { me, conversation } = await conversationFor(repo, ctx, id);
-    const users = new Map();
-    const visibleUser = async (userId, expectedLife) => {
-      const key = userId + ':' + expectedLife;
-      if (!users.has(key)) users.set(key, await visiblePerson(repo, me, userId, expectedLife));
-      return users.get(key);
-    };
-    const members = [];
-    for (const memberId of conversation.memberIds) {
-      const user = await visibleUser(memberId, conversation.memberLifecycles[memberId]);
-      if (user) members.push(await person(repo, me, user));
-    }
-    const messages = [];
-    for (const record of await allRecords('chat_messages', { conversationId: id })) {
-      const sender = await visibleUser(record.senderId, record.senderLifecycleId);
-      if (sender) messages.push({ id: record._id, seq: record.seq, text: record.text, createdAt: record.createdAt, sender: personFields(sender), isMine: record.senderId === ctx.userId });
-    }
-    messages.sort((a, b) => b.seq - a.seq);
-    const read = await repo.get('chat_reads', readKey(id, ctx));
-    const latest = messages[0];
-    const view = { id, kind: conversation.kind,
-      name: conversation.kind === 'direct' ? (members.find(member => member.id !== ctx.userId) || {}).nickname || '已注销用户' : conversation.name,
-      ownerId: conversation.ownerId, memberCount: conversation.memberIds.length,
-      updatedAt: latest ? latest.createdAt : conversation.createdAt, lastText: latest ? latest.text : '', lastAt: latest ? latest.createdAt : null,
-      lastSeq: conversation.lastSeq, unreadCount: messages.filter(message => !message.isMine && message.seq > (read && read.throughSeq || 0)).length,
-      canSend: await canSend(repo, ctx, conversation), members };
-    // Long inbox scans must not return content after membership was revoked.
     await conversationFor(repo, ctx, id);
-    return { conversation: view, items: messages };
+    const records = await allRecords('chat_messages', { conversationId: id });
+    // Queries can span several pages. Decide visibility after that scan, using
+    // one permission snapshot so blocks, account replacement and departures
+    // cannot leave cached identities or text in the returned group history.
+    // Only deterministic document reads belong inside a cloud transaction.
+    return repo.transaction(async tx => {
+      const { me, conversation } = await conversationFor(tx, ctx, id);
+      const users = new Map();
+      const visibleUser = async (userId, expectedLife) => {
+        const key = userId + ':' + expectedLife;
+        if (!users.has(key)) users.set(key, await visiblePerson(tx, me, userId, expectedLife));
+        return users.get(key);
+      };
+      const members = [];
+      for (const memberId of conversation.memberIds) {
+        const user = await visibleUser(memberId, conversation.memberLifecycles[memberId]);
+        if (user) members.push(await person(tx, me, user));
+      }
+      const messages = [];
+      for (const record of records) {
+        const sender = await visibleUser(record.senderId, record.senderLifecycleId);
+        if (sender) messages.push({ id: record._id, seq: record.seq, text: record.text, createdAt: record.createdAt, sender: personFields(sender), isMine: record.senderId === ctx.userId });
+      }
+      messages.sort((a, b) => b.seq - a.seq);
+      const read = await tx.get('chat_reads', readKey(id, ctx));
+      const latest = messages[0];
+      const view = { id, kind: conversation.kind,
+        name: conversation.kind === 'direct' ? (members.find(member => member.id !== ctx.userId) || {}).nickname || '已注销用户' : conversation.name,
+        ownerId: conversation.ownerId, memberCount: conversation.memberIds.length,
+        updatedAt: latest ? latest.createdAt : conversation.createdAt, lastText: latest ? latest.text : '', lastAt: latest ? latest.createdAt : null,
+        lastSeq: conversation.lastSeq, unreadCount: messages.filter(message => !message.isMine && message.seq > (read && read.throughSeq || 0)).length,
+        canSend: await canSend(tx, ctx, conversation), members };
+      return { conversation: view, items: messages };
+    });
   }
   function conversationPage(items, payload) {
     const limit = limitFor(payload); let anchor;
@@ -230,12 +237,43 @@ function createSocialService({ repository: repo, now, fail, requireUser, require
       });
       return { conversation: (await chatSnapshot(ctx, id)).conversation };
     },
-    async createGroupChat() { fail('FEATURE_UNAVAILABLE', '群聊功能已下线，请从作者主页给对方留言'); },
+    async createGroupChat(payload, ctx) {
+      const name = text(payload.name, '群聊名称', 1, 30); const requestId = identifier(payload.requestId);
+      if (!Array.isArray(payload.memberIds) || payload.memberIds.length < 1 || payload.memberIds.length > 19) fail('INVALID_INPUT', '请选择 1–19 位好友');
+      const memberIds = payload.memberIds.map(identifier);
+      if (memberIds.includes(ctx.userId) || new Set(memberIds).size !== memberIds.length) fail('INVALID_INPUT', '群成员不能重复或包含自己');
+      const fingerprint = digest([name, [...memberIds].sort()]);
+      const id = requestKey('group', ctx, requestId);
+      await requireChatUser(repo, ctx, true);
+      await moderateText(name, ctx.openid);
+      await repo.transaction(async tx => {
+        const me = await requireChatUser(tx, ctx, true);
+        const existing = await tx.get('conversations', id);
+        if (existing) {
+          if (existing.creationFingerprint !== fingerprint) fail('IDEMPOTENCY_CONFLICT', '这次建群请求已使用，请重新发起');
+          await conversationFor(tx, ctx, id);
+          return;
+        }
+        const users = [me];
+        for (const memberId of memberIds) {
+          const { other } = await pairUsers(tx, ctx, memberId);
+          if (await friendStatus(tx, me, other) !== 'friends') fail('FRIEND_REQUIRED', '只能邀请已确认的好友');
+          users.push(other);
+        }
+        for (let left = 0; left < users.length; left++) for (let right = left + 1; right < users.length; right++) {
+          if (await blocked(tx, users[left]._id, users[right]._id)) fail('MEMBER_UNAVAILABLE', '所选成员之间暂不适合加入同一群聊');
+        }
+        await tx.set('conversations', id, { kind: 'group', name, ownerId: ctx.userId, memberIds: [ctx.userId, ...memberIds],
+          memberLifecycles: Object.fromEntries(users.map(user => [user._id, life(user)])), creationFingerprint: fingerprint,
+          createdAt: now(), updatedAt: now(), lastSeq: 0, status: 'active' });
+      });
+      return { conversation: (await chatSnapshot(ctx, id)).conversation };
+    },
     async listConversations(payload, ctx) {
       const query = text(payload.query === undefined ? '' : payload.query, '搜索内容', 0, 60).toLowerCase();
       const snapshots = [];
       for (const record of await allRecords('conversations', { memberIds: ctx.userId })) {
-        if (record.kind !== 'direct') continue;
+        if (!['direct', 'group'].includes(record.kind)) continue;
         try { snapshots.push(await chatSnapshot(ctx, record._id)); }
         catch (error) { if (error.code !== 'NOT_FOUND') throw error; }
       }
@@ -286,7 +324,25 @@ function createSocialService({ repository: repo, now, fail, requireUser, require
       });
       return { success: true };
     },
-    async leaveGroup() { fail('FEATURE_UNAVAILABLE', '群聊功能已下线，请从作者主页给对方留言'); }
+    async leaveGroup(payload, ctx) {
+      const id = identifier(payload.conversationId);
+      await repo.transaction(async tx => {
+        await requireUser(tx, ctx.userId, ctx.lifecycleId);
+        const existing = await tx.get('conversations', id);
+        if (existing && existing.kind === 'group' && (existing.leftMemberLifecycles || {})[ctx.userId] === ctx.lifecycleId) return;
+        const { conversation } = await conversationFor(tx, ctx, id);
+        if (conversation.kind !== 'group') fail('INVALID_INPUT', '这不是群聊');
+        const memberIds = conversation.memberIds.filter(memberId => memberId !== ctx.userId);
+        const memberLifecycles = { ...conversation.memberLifecycles }; delete memberLifecycles[ctx.userId];
+        await tx.set('conversations', id, { ...conversation, memberIds, memberLifecycles,
+          leftMemberIds: [...new Set([...(conversation.leftMemberIds || []), ctx.userId])], leftMemberLifecycles: { ...conversation.leftMemberLifecycles, [ctx.userId]: ctx.lifecycleId },
+          ownerId: conversation.ownerId === ctx.userId ? memberIds[0] || '' : conversation.ownerId,
+          status: memberIds.length ? 'active' : 'closed', updatedAt: now() });
+        const key = readKey(id, ctx);
+        if (await tx.get('chat_reads', key)) await tx.remove('chat_reads', key);
+      });
+      return { success: true };
+    }
   };
 
   async function blockPair(tx, leftId, rightId) {

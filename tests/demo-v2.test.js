@@ -555,17 +555,28 @@ test('legacy topic inputs map to canonical labels while original stored posts re
   for (const topics of [['toString'], ['__proto__'], [{}]]) await assert.rejects(post(f, { topics }), { code: 'INVALID_INPUT' });
 });
 
-test('demo video publishing is disabled even for saved device files and legacy tickets', async () => {
+test('demo videos require a saved device file, persist ticket metadata and cannot masquerade as images or be reused', async () => {
   const f = await fixture();
-  await assert.rejects(f.api.call('createUploadTicket', { mediaType: 'video', extension: 'mp4' }), { code: 'VIDEO_DISABLED' });
-  const fileId = 'wxfile://saved-video.mp4'; f.save(fileId);
-  f.edit(state => state.uploads.push({ ticketId: 'legacy-video', fileId, userId: 'demo-self', mediaType: 'video', status: 'complete', video: { url: fileId, durationSeconds: 9 } }));
-  const before = clone(f.state().uploads);
-  await assert.rejects(f.api.call('completeUpload', { ticketId: 'legacy-video', fileId }), { code: 'VIDEO_DISABLED' });
-  await assert.rejects(f.api.call('getUploadStatus', { ticketId: 'legacy-video' }), { code: 'VIDEO_DISABLED' });
-  await assert.rejects(post(f, { video: { url: fileId } }), { code: 'VIDEO_DISABLED' });
-  await assert.rejects(post(f, { contentType: 'video' }), { code: 'VIDEO_DISABLED' });
-  assert.deepEqual(f.state().uploads, before);
+  const input = { mediaType: 'video', extension: 'mp4', durationSeconds: 9.5, bytes: 1024, width: 640, height: 360 };
+  const ticket = await f.api.call('createUploadTicket', input);
+  const fileId = 'wxfile://saved-video.mp4';
+  await assert.rejects(f.api.call('completeUpload', { ticketId: ticket.ticketId, fileId }), { code: 'UPLOAD_UNAVAILABLE' });
+  f.save(fileId);
+  const completed = await f.api.call('completeUpload', { ticketId: ticket.ticketId, fileId });
+  assert.deepEqual(completed.video, { url: fileId, durationSeconds: 9.5, width: 640, height: 360 });
+  assert.deepEqual(await f.service().call('getUploadStatus', { ticketId: ticket.ticketId }), completed);
+  const imageId = await image(f, 'video-test-poster');
+  await assert.rejects(post(f, { images: [imageId], video: completed.video }), { code: 'INVALID_INPUT' });
+  await assert.rejects(post(f, { images: [fileId] }), { code: 'UPLOAD_UNAVAILABLE' });
+  await assert.rejects(post(f, { video: { url: 'https://cdn.example.org/foreign.mp4' } }), { code: 'UPLOAD_UNAVAILABLE' });
+  const created = await post(f, { text: '', video: { ...completed.video, durationSeconds: 999 } });
+  assert.equal(created.contentType, 'video');
+  assert.deepEqual(created.video, completed.video);
+  assert.equal(created.cover, '');
+  assert.deepEqual((await f.service().call('getPost', { id: created.id })).post.video, completed.video);
+  await assert.rejects(post(f, { video: completed.video }), { code: 'UPLOAD_UNAVAILABLE' });
+  for (const change of [{ durationSeconds: 61 }, { durationSeconds: 0 }, { bytes: 20 * 1024 * 1024 + 1 }, { bytes: 0 }, { width: 0 }]) await assert.rejects(f.api.call('createUploadTicket', { ...input, ...change }), { code: 'INVALID_VIDEO' });
+  await assert.rejects(f.api.call('createUploadTicket', { ...input, extension: 'mov' }), { code: 'INVALID_INPUT' });
 });
 
 test('circle and author browsing apply exclusions before pagination while personal records and details remain accessible', async () => {

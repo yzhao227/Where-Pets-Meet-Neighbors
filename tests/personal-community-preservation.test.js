@@ -41,7 +41,9 @@ test('community reads existing private library without migrating or publishing a
   const library = await f.community.getPrivateLibrary();
   assert.equal(library.ownerId, 'demo-self'); assert.equal(library.available, true);
   assert.equal(library.posts[0].id, f.post.id); assert.equal(library.posts[0].visibility, 'private');
-  assert.deepEqual(library.posts.map(post => post.id), [f.post.id], 'historical videos are not exposed through the private library');
+  assert.deepEqual(library.posts.map(post => post.id), [f.post.id, 'retired-video-object', 'retired-video-type']);
+  assert.equal(library.posts.find(post => post.id === 'retired-video-object').video.url, 'wxfile://private-video.mp4');
+  assert.ok(library.posts.every(post => post.visibility === 'private' && post.canShare === false), 'restored media remains private');
   assert.deepEqual(library.posts[0].images, ['wxfile://private-photo.png']);
   assert.equal(library.posts[0].canShare, false); assert.equal(library.pets[0].name, '私人小猫');
   assert.equal(library.drafts[0].text, '原来的私人草稿');

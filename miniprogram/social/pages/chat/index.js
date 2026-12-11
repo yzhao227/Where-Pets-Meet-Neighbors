@@ -2,19 +2,19 @@ const s = require('../../../pages/_shared');
 const social = require('../../shared');
 const PAGE_SIZE = 40;
 const inaccessible = error => ['FORBIDDEN', 'NOT_FOUND', 'NOT_MEMBER', 'CONVERSATION_NOT_FOUND', 'AUTH_REQUIRED', 'ACCOUNT_UNAVAILABLE', 'FEATURE_UNAVAILABLE'].includes(error.code);
-function directConversation(conversation) {
+function supportedConversation(conversation) {
   if (!conversation) throw new Error('会话暂时无法读取，请重试');
-  if (conversation.kind !== 'direct') {
+  if (!['direct', 'group'].includes(conversation.kind)) {
     const error = new Error('这个会话已停用，请返回消息页查看留言。');
     error.code = 'FEATURE_UNAVAILABLE';
     throw error;
   }
-  return { ...conversation, name: conversation.name || '宠友留言' };
+  return { ...conversation, name: conversation.name || (conversation.kind === 'group' ? '宠友群聊' : '宠友留言') };
 }
 
 s.register({
   data: { loading: true, error: '', syncError: '', readError: '', moreBusy: false, busy: false,
-    conversation: null, messages: [], pending: [], nextCursor: null,
+    conversation: null, members: [], membersOpen: false, messages: [], pending: [], nextCursor: null,
     draft: '', scrollTarget: '', mode: '' },
   onLoad(options) {
     this._conversationId = typeof options.id === 'string' ? options.id : '';
@@ -56,7 +56,7 @@ s.register({
     this._localMessages = [];
     this._readWanted = 0;
     this._readAck = 0;
-    s.safe(this, { messages: [], pending: [], draft: '', nextCursor: null, conversation: null, readError: '', syncError: '', loading: false, moreBusy: false });
+    s.safe(this, { messages: [], pending: [], draft: '', nextCursor: null, conversation: null, members: [], membersOpen: false, readError: '', syncError: '', loading: false, moreBusy: false });
   },
   async refresh(quiet) {
     if (!this._conversationId || this._fetching || !this._active || this._closed) return;
@@ -73,7 +73,7 @@ s.register({
       do {
         const result = await s.api.call('getChatMessages', { conversationId: this._conversationId, limit: PAGE_SIZE, ...(cursor ? { cursor } : {}) });
         if (!this.valid(token)) return;
-        conversation = directConversation(result.conversation);
+        conversation = supportedConversation(result.conversation);
         fetched = fetched.concat(result.items || []);
         cursor = result.nextCursor || null;
         fetchedPages += 1;
@@ -83,7 +83,7 @@ s.register({
       const messages = social.mergeMessages(fetched.concat(arrivedWhileLoading.map(item => item.message))).map(item => social.chatMessage(item, this._failedImages));
       this._loaded = true;
       this._depth = fetchedPages;
-      s.safe(this, { conversation, messages, nextCursor: cursor, loading: false, error: '', syncError: '' });
+      s.safe(this, { conversation, members: (conversation.members || []).map(item => social.person(item, this._failedImages)), messages, nextCursor: cursor, loading: false, error: '', syncError: '' });
       if (this._atBottom) this.scrollBottom();
       const throughSeq = fetched.reduce((seq, message) => Math.max(seq, Number.isSafeInteger(message.seq) ? message.seq : 0), 0);
       await this.markRead(throughSeq);
@@ -98,7 +98,7 @@ s.register({
     }
   },
   async loadEarlier() {
-    if (!this.data.nextCursor || this._fetching || !this._active || this._closed || !this.data.conversation || this.data.conversation.kind !== 'direct') return;
+    if (!this.data.nextCursor || this._fetching || !this._active || this._closed || !this.data.conversation || !['direct', 'group'].includes(this.data.conversation.kind)) return;
     this._fetching = true;
     this._atBottom = false;
     const token = this._historyToken = (this._historyToken || 0) + 1;
@@ -108,10 +108,10 @@ s.register({
     try {
       const result = await s.api.call('getChatMessages', { conversationId: this._conversationId, cursor, limit: PAGE_SIZE });
       if (!this.valid(token)) return;
-      const conversation = directConversation(result.conversation);
+      const conversation = supportedConversation(result.conversation);
       const incoming = (result.items || []).map(item => social.chatMessage(item, this._failedImages));
       this._depth += 1;
-      s.safe(this, { conversation, messages: social.mergeMessages(incoming.concat(this.data.messages)), nextCursor: result.nextCursor || null,
+      s.safe(this, { conversation, members: (conversation.members || []).map(item => social.person(item, this._failedImages)), messages: social.mergeMessages(incoming.concat(this.data.messages)), nextCursor: result.nextCursor || null,
         ...(firstId ? { scrollTarget: 'message-' + firstId } : {}) });
       const throughSeq = (result.items || []).reduce((seq, message) => Math.max(seq, Number.isSafeInteger(message.seq) ? message.seq : 0), 0);
       await this.markRead(throughSeq);
@@ -125,13 +125,13 @@ s.register({
     }
   },
   async markRead(throughSeq) {
-    if (!throughSeq || !this._active || this._closed || !this.data.conversation || this.data.conversation.kind !== 'direct') return;
+    if (!throughSeq || !this._active || this._closed || !this.data.conversation || !['direct', 'group'].includes(this.data.conversation.kind)) return;
     this._readWanted = Math.max(this._readWanted || 0, throughSeq);
     if (this._reading) return;
     this._reading = true;
     const accessVersion = this._accessVersion;
     try {
-      while (this._active && !this._closed && accessVersion === this._accessVersion && this.data.conversation && this.data.conversation.kind === 'direct' && this._readWanted > (this._readAck || 0)) {
+      while (this._active && !this._closed && accessVersion === this._accessVersion && this.data.conversation && ['direct', 'group'].includes(this.data.conversation.kind) && this._readWanted > (this._readAck || 0)) {
         const seq = this._readWanted;
         await s.api.call('readConversation', { conversationId: this._conversationId, throughSeq: seq });
         if (!this._active || this._closed || accessVersion !== this._accessVersion) return;
@@ -147,8 +147,8 @@ s.register({
     if (!this._active || this._closed) return;
     const text = this.data.draft.trim();
     if (!text) return;
-    if (Array.from(text).length > 1000) return s.toast('每条留言最多 1000 个字');
-    if (!this.data.conversation || this.data.conversation.kind !== 'direct' || !this.data.conversation.canSend) return s.toast('当前会话暂时不能发送留言');
+    if (Array.from(text).length > 1000) return s.toast('每条消息最多 1000 个字');
+    if (!this.data.conversation || !['direct', 'group'].includes(this.data.conversation.kind) || !this.data.conversation.canSend) return s.toast('当前会话暂时不能发送消息');
     const requestId = social.requestId('chat');
     const pending = { id: requestId, requestId, text, state: 'sending', error: '' };
     s.safe(this, { draft: '', pending: this.data.pending.concat(pending) });
@@ -162,7 +162,7 @@ s.register({
     if (item && item.state === 'failed') return this.sendPending(item.id);
   },
   async sendPending(id) {
-    if (this._closed || !this._active || !this.data.conversation || this.data.conversation.kind !== 'direct' || !this.data.conversation.canSend) return;
+    if (this._closed || !this._active || !this.data.conversation || !['direct', 'group'].includes(this.data.conversation.kind) || !this.data.conversation.canSend) return;
     const accessVersion = this._accessVersion;
     const item = this.data.pending.find(message => message.id === id);
     if (!item || this._sending && this._sending.has(id)) return;
@@ -197,10 +197,22 @@ s.register({
   historyScrolled() { this._atBottom = false; },
   historyBottom() { this._atBottom = true; },
   jumpBottom() { this._atBottom = true; this.scrollBottom(); },
+  toggleMembers() { if (this._active && !this._closed && this.data.conversation) s.safe(this, { membersOpen: !this.data.membersOpen }); },
+  leaveGroup() {
+    if (!this._active || this._closed || !this.data.conversation || this.data.conversation.kind !== 'group') return;
+    return s.action(this, async () => {
+      if (!await s.confirm('退出这个群聊？', '退出后，你将无法再查看或发送这个群聊的消息。', '退出群聊') || this._closed || !this._active) return;
+      await s.api.call('leaveGroup', { conversationId: this._conversationId });
+      if (this._closed) return;
+      const visible = this._active;
+      this.clearConversation(); this.stopPolling();
+      if (visible) { s.toast('已退出群聊'); wx.switchTab({ url: '/pages/messages/index' }); }
+    });
+  },
   imageFailed(e) {
     const { id, src } = e.currentTarget.dataset;
     this._failedImages[id] = src;
     const fix = person => person.id === id && person.avatarUrl === src ? { ...person, avatarUrl: '' } : person;
-    s.safe(this, { messages: this.data.messages.map(item => ({ ...item, sender: fix(item.sender) })) });
+    s.safe(this, { members: this.data.members.map(fix), messages: this.data.messages.map(item => ({ ...item, sender: fix(item.sender) })) });
   }
 });

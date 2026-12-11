@@ -1,0 +1,48 @@
+{
+  "researchOnly": true,
+  "cataloguePublished": false,
+  "candidateId": "exhibition-ubox-community-cat-parade-2026",
+  "title": "小猫的社区巡游——社区宠物与共生生活展",
+  "city": "上海",
+  "district": "闵行区",
+  "area": "莘庄镇 · 阡集·莘社区",
+  "venue": "UBOX白箱空间",
+  "address": "上海市闵行区秀涟路555弄 · UBOX白箱空间",
+  "programme": "阡集·莘社区2026年度艺术主理人计划第三季",
+  "organizers": null,
+  "openingStateInSource": "已开幕",
+  "actualOpeningDate": null,
+  "exhibitionThroughDate": "2027-02-28",
+  "dailyOpeningHours": null,
+  "publicAdmission": "官方报道明确面向公众开放",
+  "reservation": "官方报道明确无须预约",
+  "fee": null,
+  "visitorPetPolicy": null,
+  "summary": "以社区猫狗的日常为主题，展出居民创作的绘画、摄影、手作及猫咪图鉴，适合了解社区养宠生活与动物关怀。",
+  "limitations": [
+    "未取得确切开幕日，不以发文日或查阅日替代。",
+    "每日开放时段、闭馆日、票价和自带宠物规则待确认；无需预约不等于免费。",
+    "宠物主题作品展不等于活体互动或允许携宠，住宅宠物友好设施也不代表展厅准入。",
+    "只确认本次展览，不将UBOX建成永久宠物主题地点；不新增场馆坐标、照片或访客人数。",
+    "现有目录需要完整起止日期才能展示已开幕活动，月份预告会误显示尚未开放，因此本条仅保存研究资料。"
+  ],
+  "sources": [
+    {
+      "publisher": "今日闵行 · 官方微博",
+      "title": "追随小猫的脚步，看见“附近”的生活",
+      "url": "https://weibo.com/2/detail/5362655637539381",
+      "publishedAt": "2026-11-07",
+      "publicationDisplay": "11-7 16:30；正文明确为2026年度计划，与同日全文转载交叉核对年份",
+      "checkedAt": "2026-11-21"
+    },
+    {
+      "publisher": "新浪财经 · 网易号转载（正文注明来源：上观新闻）",
+      "title": "追随小猫的脚步，看见“附近”的生活",
+      "url": "https://www.163.com/dy/article/LB4P303705568W0A.html",
+      "publishedAt": "2026-11-07",
+      "publicationDisplay": "2026-11-07 12:36:37",
+      "checkedAt": "2026-11-21"
+    }
+  ],
+  "nextEvidenceNeeded": "优先查找场馆或主办方明确的开幕日；每日时段、票价和携宠要求分别核实，不推定未知字段。"
+}

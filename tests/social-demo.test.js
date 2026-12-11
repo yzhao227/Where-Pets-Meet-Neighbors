@@ -104,7 +104,8 @@ test('friend requests require recipient confirmation, remain independent of foll
 
 test('social writes use existing verification while declines and private history remain available', async () => {
   const f = await fixture();
-  for (const [action, payload] of [['sendFriendRequest', { targetId: 'alice' }], ['openDirectChat', { targetId: 'alice' }]]) {
+  for (const [action, payload] of [['sendFriendRequest', { targetId: 'alice' }], ['openDirectChat', { targetId: 'alice' }],
+    ['createGroupChat', { name: '未核验群', memberIds: ['alice'], requestId: 'unverified-group' }]]) {
     await assert.rejects(f.call('unverified', action, payload), { code: 'VERIFICATION_REQUIRED' });
   }
   await f.call('alice', 'sendFriendRequest', { targetId: 'unverified' });
@@ -114,11 +115,18 @@ test('social writes use existing verification while declines and private history
   await f.befriend('alice', 'bob');
   const { conversation } = await f.call('alice', 'openDirectChat', { targetId: 'bob' });
   await f.call('alice', 'sendChatMessage', { conversationId: conversation.id, text: '已保存的测试文字', requestId: 'first' });
+  const group = (await f.call('alice', 'createGroupChat', { name: '已保存的测试群', memberIds: ['bob'], requestId: 'verified-group' })).conversation.id;
+  await f.call('alice', 'sendChatMessage', { conversationId: group, text: '已有群消息', requestId: 'group-first' });
   f.edit(state => { const bob = state.users.find(item => item.id === 'bob'); bob.verification = { status: 'unverified' }; delete bob.demoConsent; });
   const history = await f.call('bob', 'getChatMessages', { conversationId: conversation.id });
   assert.equal(history.items.length, 1); assert.equal(history.conversation.canSend, false);
   await assert.rejects(f.call('bob', 'sendChatMessage', { conversationId: conversation.id, text: '需核验', requestId: 'unverified' }), { code: 'VERIFICATION_REQUIRED' });
   await f.call('bob', 'readConversation', { conversationId: conversation.id, throughSeq: 1 });
+  const groupHistory = await f.call('bob', 'getChatMessages', { conversationId: group });
+  assert.equal(groupHistory.items.length, 1); assert.equal(groupHistory.conversation.canSend, false);
+  await assert.rejects(f.call('bob', 'sendChatMessage', { conversationId: group, text: '需核验的群消息', requestId: 'group-unverified' }), { code: 'VERIFICATION_REQUIRED' });
+  await f.call('bob', 'leaveGroup', { conversationId: group });
+  await assert.rejects(f.call('bob', 'getChatMessages', { conversationId: group }), { code: 'NOT_FOUND' });
   await f.call('bob', 'removeFriend', { targetId: 'alice' });
   assert.equal((await f.call('alice', 'getChatMessages', { conversationId: conversation.id })).conversation.canSend, true, 'removing friendship does not disable direct chat');
 });
@@ -185,24 +193,30 @@ test('read cursors only cover fetched sequence and never consume a later message
   assert.equal((await f.call('bob', 'listConversations')).unreadCount, 0);
 });
 
-test('group APIs are retired without deleting legacy groups or exposing group messages and unread counts', async () => {
-  const f = await fixture(); await f.befriend('alice', 'bob');
-  const group = legacyGroup(f);
-  const chat = (await f.call('alice', 'openDirectChat', { targetId: 'bob' })).conversation.id;
-  await f.call('bob', 'sendChatMessage', { conversationId: chat, text: '可见私聊', requestId: 'direct' });
-  const before = f.state();
-  for (const who of ['alice', 'unverified']) {
-    await assert.rejects(f.call(who, 'createGroupChat', { name: '已下线群聊', memberIds: ['bob'], requestId: 'new-group' }), { code: 'FEATURE_UNAVAILABLE' });
-    for (const action of ['getChatMessages', 'readConversation', 'sendChatMessage', 'leaveGroup']) {
-      await assert.rejects(f.call(who, action, { conversationId: group, text: '不能发送', requestId: 'disabled', throughSeq: 2 }), { code: 'FEATURE_UNAVAILABLE' });
-    }
+test('groups validate all members, creation retries, owner transfer and permanent leave permissions', async () => {
+  const f = await fixture(); await f.befriend('alice', 'bob'); await f.befriend('alice', 'charlie');
+  for (const memberIds of [[], ['bob', 'bob'], ['alice'], ['dana'], ['editor'], Array.from({ length: 20 }, (_, i) => 'id-' + i)]) {
+    await assert.rejects(f.call('alice', 'createGroupChat', { name: '测试群', memberIds, requestId: 'invalid' }));
   }
-  const list = await f.call('alice', 'listConversations', { limit: 1 });
-  assert.deepEqual(list.items.map(item => item.id), [chat]); assert.equal(list.unreadCount, 1); assert.equal(list.nextCursor, undefined);
-  const search = await f.call('alice', 'listConversations', { query: 'LEGACY_GROUP_ONLY' });
-  assert.deepEqual(search.items, []); assert.equal(search.unreadCount, 1);
-  assert.deepEqual(f.state(), before, 'retiring group functionality preserves its stored records and friendship data');
-  await assert.rejects(f.call('alice', 'listChatContacts'), { code: 'UNKNOWN_ACTION' });
+  await f.call('charlie', 'blockUser', { userId: 'bob', block: true });
+  await assert.rejects(f.call('alice', 'createGroupChat', { name: '测试群', memberIds: ['bob', 'charlie'], requestId: 'invalid' }), { code: 'MEMBER_UNAVAILABLE' });
+  await f.call('charlie', 'blockUser', { userId: 'bob', block: false });
+  const payload = { name: '测试群', memberIds: ['charlie', 'bob'], requestId: 'group1' };
+  const first = await f.call('alice', 'createGroupChat', payload);
+  const retry = await f.call('alice', 'createGroupChat', { ...payload, memberIds: ['bob', 'charlie'] });
+  const conversationId = first.conversation.id;
+  assert.equal(retry.conversation.id, conversationId); assert.equal(f.state().conversations.length, 1);
+  assert.equal(first.conversation.memberCount, 3);
+  await assert.rejects(f.call('alice', 'createGroupChat', { ...payload, name: '另一个测试群' }), { code: 'IDEMPOTENCY_CONFLICT' });
+  await assert.rejects(f.call('dana', 'leaveGroup', { conversationId }), { code: 'NOT_FOUND' });
+  await f.call('alice', 'leaveGroup', { conversationId }); await f.call('alice', 'leaveGroup', { conversationId });
+  const after = await f.call('bob', 'getChatMessages', { conversationId });
+  assert.equal(after.conversation.ownerId, 'bob'); assert.equal(after.conversation.memberCount, 2);
+  await assert.rejects(f.call('alice', 'getChatMessages', { conversationId }), { code: 'NOT_FOUND' });
+  await assert.rejects(f.call('alice', 'createGroupChat', payload), { code: 'NOT_FOUND' });
+  await f.call('bob', 'leaveGroup', { conversationId }); await f.call('charlie', 'leaveGroup', { conversationId });
+  assert.equal(f.state().conversations[0].closed, true);
+  assert.deepEqual((await f.call('charlie', 'listConversations')).items, []);
 });
 
 test('blocking hides direct previews, history, search and unread totals in both directions', async () => {
@@ -239,7 +253,6 @@ test('blocking hides direct previews, history, search and unread totals in both 
 test('conversation search runs before pagination and unread totals remain global across filters', async () => {
   const f = await fixture(); await f.befriend('alice', 'bob');
   const ids = [];
-  legacyGroup(f);
   for (const [i, who] of ['bob', 'charlie', 'dana'].entries()) {
     const conversationId = (await f.call('alice', 'openDirectChat', { targetId: who })).conversation.id;
     ids.push(conversationId);
@@ -257,6 +270,32 @@ test('conversation search runs before pagination and unread totals remain global
   assert.deepEqual(textMatches.items.map(item => item.id).sort(), [ids[1]].sort());
   assert.equal((await f.call('alice', 'listConversations', { query: 'PRIVATE' })).items.length, 0);
   for (const cursor of [false, 'broken', 'c_9999999999999999_chat']) await assert.rejects(f.call('alice', 'listConversations', { cursor }), { code: 'INVALID_INPUT' });
+});
+
+test('group blocking filters member identities, text, previews and unread counts without hiding other members', async () => {
+  const f = await fixture(); await f.befriend('alice', 'bob'); await f.befriend('alice', 'charlie');
+  const conversationId = (await f.call('alice', 'createGroupChat', { name: '周末宠友群', memberIds: ['bob', 'charlie'], requestId: 'privacy-group' })).conversation.id;
+  await f.call('charlie', 'sendChatMessage', { conversationId, text: 'VISIBLE_GROUP_MESSAGE', requestId: 'visible' });
+  f.tick(); await f.call('bob', 'sendChatMessage', { conversationId, text: 'BLOCKED_GROUP_MESSAGE', requestId: 'blocked' });
+  assert.equal((await f.call('alice', 'listConversations')).unreadCount, 2);
+  await f.call('bob', 'blockUser', { userId: 'alice', block: true });
+  const list = await f.call('alice', 'listConversations');
+  assert.equal(list.items.length, 1); assert.equal(list.unreadCount, 1);
+  assert.equal(list.items[0].lastText, 'VISIBLE_GROUP_MESSAGE'); assert.equal(list.items[0].updatedAt, EPOCH);
+  const history = await f.call('alice', 'getChatMessages', { conversationId });
+  assert.deepEqual(history.items.map(item => item.sender.id), ['charlie']);
+  assert.deepEqual(history.conversation.members.map(item => item.id).sort(), ['alice', 'charlie']);
+  assert.equal(history.conversation.canSend, true);
+  for (const query of ['BLOCKED_GROUP_MESSAGE', '测试Cat乙', 'PRIVATE_BIO']) {
+    const result = await f.call('alice', 'listConversations', { query });
+    assert.deepEqual(result.items, []); assert.equal(result.unreadCount, 1);
+  }
+  assert.equal((await f.call('alice', 'listConversations', { query: '周末宠友群' })).items[0].id, conversationId);
+  assert.equal((await f.call('charlie', 'getChatMessages', { conversationId })).items.length, 2);
+  await f.call('alice', 'sendChatMessage', { conversationId, text: '只向可见成员展示', requestId: 'reply' });
+  assert.equal((await f.call('bob', 'getChatMessages', { conversationId })).items.some(item => item.sender.id === 'alice'), false);
+  await f.call('alice', 'readConversation', { conversationId, throughSeq: 3 });
+  assert.equal((await f.call('alice', 'listConversations')).unreadCount, 0);
 });
 
 test('storage failures leave friendship and chat sequence unchanged and retries commit only once', async () => {
@@ -297,7 +336,11 @@ test('account deletion removes social membership, relations, authored text and r
   assert.equal(state.conversations.some(item => item.memberIds.includes('alice') || item.readBy.some(read => read.userId === 'alice')), false);
   assert.equal(state.conversations.find(item => item.id === group).ownerId, 'bob');
   assert.equal(state.chatMessages.filter(item => item.conversationId === group).length, 1);
-  await assert.rejects(f.call('bob', 'getChatMessages', { conversationId: group }), { code: 'FEATURE_UNAVAILABLE' });
+  const retainedGroup = await f.call('bob', 'getChatMessages', { conversationId: group });
+  assert.equal(retainedGroup.conversation.ownerId, 'bob');
+  assert.equal(retainedGroup.conversation.members.some(item => item.id === 'alice'), false);
+  assert.deepEqual(retainedGroup.items.map(item => item.sender.id), ['bob']);
+  assert.equal(retainedGroup.items[0].text, 'LEGACY_GROUP_ONLY');
   assert.equal(JSON.stringify(await f.call('bob', 'listConversations')).includes('TO_BE_DELETED'), false);
   await f.call('alice', 'bootstrap');
   assert.deepEqual(await f.call('alice', 'getFriendHub'), { friends: [], incoming: [], outgoing: [] });

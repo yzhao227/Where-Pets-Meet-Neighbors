@@ -260,7 +260,12 @@ test('only a checked unchanged bundle reaches the WeChat SDK and private keys st
     await d.uploadBundle(result.directory, { ci, privateKeyPath: key });
     assert.equal(submitted.version, '0.4.0');
     assert.equal(submitted.project.options.projectPath, path.join(result.directory, 'miniprogram'));
-    for (const excluded of ['media/**/*', 'media2/**/*', 'media3/**/*', 'pages/post/_player.js']) assert.ok(submitted.project.options.ignores.includes(excluded), excluded);
+    assert.equal(submitted.project.options.privateKeyPath, fs.realpathSync(key));
+    const project = JSON.parse(fs.readFileSync(path.join(result.directory, 'project.config.json'), 'utf8'));
+    const packageIgnores = (project.packOptions.ignore || []).filter(entry => ['file', 'folder'].includes(entry.type))
+      .map(entry => entry.value + (entry.type === 'folder' ? '/**/*' : ''));
+    assert.deepEqual(submitted.project.options.ignores, ['node_modules/**/*', 'tools/**/*', 'tests/**/*', 'scripts/**/*', 'infra/**/*'].concat(packageIgnores));
+    for (const restored of ['media/**/*', 'media2/**/*', 'media3/**/*', 'pages/post/_player.js']) assert.equal(submitted.project.options.ignores.includes(restored), false, restored);
     fs.appendFileSync(path.join(result.directory, 'miniprogram/app.js'), '\n// changed after test\n');
     await assert.rejects(d.uploadBundle(result.directory, { ci, privateKeyPath: key }), /发生变化/);
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }

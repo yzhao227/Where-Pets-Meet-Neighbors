@@ -18,7 +18,7 @@ function attachmentFlags(value) {
   const readable = source => typeof source === 'string' && !/^cloud:\/\//i.test(source) ? source : '';
   const preview = source => readable((tickets(value.completedUploads).find(item => item.fileId === source) || {}).previewPath) || readable(source);
   return { hasVideoAttachment, mediaConflict: hasVideoAttachment && hasImageAttachment,
-    imagePreviewSources: list(value.images).map(preview), videoPreviewSource: '',
+    imagePreviewSources: list(value.images).map(preview), videoPreviewSource: value.video ? preview(value.video.url) : '',
     attachmentCount: list(value.images).length + (value.video ? 1 : 0) + incomplete.length };
 }
 function text(value) { return typeof value === 'string' ? value : ''; }
@@ -34,8 +34,9 @@ s.register({
   data: { restoringUploads: false, visibility: s.personalMode ? 'private' : 'public', visibilityChoices: visibility.choices, visibilityIndex: s.personalMode ? 2 : 0, places: [{ id: '', title: '不关联地点' }], placeIndex: 0, selectedPlaceId: '', selectedVisitId: '', pendingPlaceId: '', pendingVisitId: '', placesBusy: false, placesError: '', loading: true, error: '', mode: '', circles: [], circleIndex: 0, text: '', title: '', kind: 'daily', kinds: [{ id: 'daily', name: '日常分享', icon: '✦' }, { id: 'question', name: '问问大家', icon: '?' }, { id: 'meetup', name: '一起活动', icon: '↗' }], animalsOpen: false, animalSummary: '', topicSummary: '', animalTypes: [], animalChoices: animalOptions([]), topicsOpen: false, selectedTopics: [], topicChoices: topics.map(name => ({ name, selected: false })), video: null, imagePreviewSources: [], videoPreviewSource: '', hasVideoAttachment: false, mediaConflict: false, videoUploading: false, videoProgress: null, images: [], completedUploads: [], pendingUploads: [], failedUploads: [], uploadsBusy: false, attachmentCount: 0, coverIndex: 0, busy: false, events: [{ id: '', pickerLabel: '不关联活动' }], eventIndex: 0, selectedEventId: '', eventCursor: null, eventsBusy: false, eventError: '', eventsLoaded: false, draftRestored: false, draftError: '', submitError: '' },
   onLoad(options = {}) { this.requestedCircle = s.personalMode ? '' : options.circleId; this.requestedPlace = options.placeId || ''; this.requestedVisit = options.visitId || ''; this.refresh().then(() => { if (this._closed || this.data.error) return; if (!s.personalMode) this.loadEvents(); this.loadPlaces(); if (this._verified) this.checkUploads(true); }); },
   onShow() { if (this._loaded) this.refresh().then(() => { if (!this._closed && !this.data.error && this._verified) this.checkUploads(true); }); },
-  onHide() { this.saveDraft(); },
-  onUnload() { this.saveDraft(); },
+  onHide() { this.pauseVideoPreview(); this.saveDraft(); },
+  onUnload() { this.pauseVideoPreview(); this.saveDraft(); },
+  pauseVideoPreview() { if (this.data.video && typeof wx.createVideoContext === 'function') { try { wx.createVideoContext('compose-video', this).pause(); } catch (_) {} } },
   refresh() { return s.load(this, async () => {
     const boot = await s.api.call('bootstrap');
     this._verified = s.personalMode || boot.user.verification && boot.user.verification.status === (boot.mode === 'demo' ? 'demo_verified' : 'phone_verified');
@@ -136,11 +137,18 @@ s.register({
     this.change({ video, images, completedUploads, pendingUploads: pendingUploads.map(item => ({ ticketId: item.ticketId, mediaType: item.mediaType || 'image', recoveredFromDraft: !!item.recoveredFromDraft, status: item.status, message: item.message || (s.personalMode ? '附件正在处理，稍后可以重新检查。' : '附件正在等待审核，稍后可以重新检查。') })), failedUploads: failedUploads.map(item => ({ ticketId: item.ticketId, mediaType: item.mediaType || 'image', recoveredFromDraft: !!item.recoveredFromDraft, code: item.code || '', message: item.message || '附件处理未完成，请重试。' })), coverIndex: cover && images.includes(cover) ? images.indexOf(cover) : 0 });
   },
   upload() { return s.action(this, async () => {
-    if (this.data.hasVideoAttachment) return s.toast('请先移除草稿中不支持的旧附件，再添加照片');
+    if (this.data.hasVideoAttachment) return s.toast('每条记录请选择照片或一个视频');
     const remaining = 3 - this.data.attachmentCount;
     if (remaining <= 0 || this.data.uploadsBusy) return;
     try { const result = await s.api.uploadImages(remaining); this.applyUploads(result); }
     catch (error) { s.safe(this, { submitError: error.message || '图片未能添加，正文已保留，请重试。' }); this.saveDraft(); throw error; }
+  }); },
+  uploadVideo() { return s.action(this, async () => {
+    if (this.data.attachmentCount || this.data.uploadsBusy) return s.toast('请先移除当前照片或视频，再选择视频');
+    s.safe(this, { videoUploading: true, videoProgress: null });
+    try { this.applyUploads(await s.api.uploadVideo(progress => s.safe(this, { videoProgress: progress }))); }
+    catch (error) { s.safe(this, { submitError: error.message || '视频未能添加，正文已保留。' }); this.saveDraft(); throw error; }
+    finally { s.safe(this, { videoUploading: false, videoProgress: null }); }
   }); },
   removeVideo() { return s.action(this, async () => {
     if (this.data.uploadsBusy || !this.data.video) return;
@@ -202,18 +210,18 @@ s.register({
     await this.cleanupRemovedUploads();
   }); },
   submit() { return s.action(this, async () => {
-    if (attachmentFlags(this.data).hasVideoAttachment) return s.toast('此版本仅支持文字和图片，请先移除不支持的旧附件');
+    if (attachmentFlags(this.data).mediaConflict) return s.toast(s.personalMode ? '照片与视频不能一起保存，请移除其中一类附件' : '照片与视频不能一起发布，请移除其中一类附件');
     if (this.data.images.length > 3) return s.toast('最多保存 3 张照片，请移除多余照片');
     if (this.data.uploadsBusy || this.data.pendingUploads.length || this.data.failedUploads.length) return s.toast('请先完成附件处理，或移除未完成的附件');
     const text = this.data.text.trim(); const title = this.data.title.trim();
-    if (!text && !this.data.images.length) return s.toast('写一点正文，或添加照片');
+    if (!text && !this.data.images.length && !this.data.video) return s.toast('写一点正文，或添加照片与视频');
     if (Array.from(title).length > 40) return s.toast('标题最多 40 字');
     const circle = this.data.circles[this.data.circleIndex]; if (!s.personalMode && !circle) return s.toast('先加入一个小圈子');
     if (!s.personalMode && this.data.selectedEventId && !this.data.events.some(event => event.id === this.data.selectedEventId)) return s.toast('草稿关联的活动尚未读取，请重新选择活动');
     if (this.data.selectedPlaceId && !(this.data.places || []).some(place => place.id === this.data.selectedPlaceId)) return s.toast('关联地点尚未读取或已下架，请重试或选择不关联地点');
     this.saveDraft();
     let posted;
-    try { posted = await s.api.call('createPost', { visibility: s.personalMode ? 'private' : this.data.visibility, circleId: s.personalMode ? undefined : circle.id, text, images: this.data.images, title, kind: s.personalMode ? 'daily' : this.data.kind, topics: s.personalMode ? [] : this.data.selectedTopics, animalTypes: this.data.animalTypes, coverIndex: this.data.coverIndex, eventId: s.personalMode ? undefined : this.data.selectedEventId || undefined, placeId: this.data.selectedPlaceId || undefined, visitId: this.data.selectedVisitId || undefined }); }
+    try { posted = await s.api.call('createPost', { visibility: s.personalMode ? 'private' : this.data.visibility, circleId: s.personalMode ? undefined : circle.id, text, images: this.data.images, title, kind: s.personalMode ? 'daily' : this.data.kind, topics: s.personalMode ? [] : this.data.selectedTopics, animalTypes: this.data.animalTypes, video: this.data.video || undefined, coverIndex: this.data.coverIndex, eventId: s.personalMode ? undefined : this.data.selectedEventId || undefined, placeId: this.data.selectedPlaceId || undefined, visitId: this.data.selectedVisitId || undefined }); }
     catch (error) { s.safe(this, { submitError: (error.message || '记录未能保存') + '。内容已保留，请调整后重试。' }); throw error; }
     this._skipSave = true;
     const cleared = drafts.clear(this._draftOwner);

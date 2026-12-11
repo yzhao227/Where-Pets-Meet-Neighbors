@@ -83,7 +83,7 @@ test('message search carries keywords into pagination and drops late results aft
   assert.equal(page.data.searchFocused, true);
 });
 
-test('private conversation navigation has no group action and ignores busy, hidden or closed page actions', async t => {
+test('conversation, friends and group navigation ignore busy, hidden or closed page actions', async t => {
   const { page, state, handlers } = fixture(t);
   handlers.listConversations = () => ({ items: [{ id: 'private-chat', kind: 'direct', name: '宠友' }], unreadCount: 0 });
   await page.onLoad();
@@ -91,15 +91,19 @@ test('private conversation navigation has no group action and ignores busy, hidd
   page.openConversation(event('private-chat'));
   assert.deepEqual(state.navigations, ['/social/pages/chat/index?id=private-chat']);
   assert.equal(state.calls.length, reads, 'opening a private chat does not mark it read before it is displayed');
-  for (const method of ['createGroup', 'toggleMenu', 'selectMenu', 'openFriends']) assert.equal(typeof page[method], 'undefined');
-  page.data.busy = true; page.openConversation(event('private-chat')); page.data.busy = false;
-  page.onHide(); page.openConversation(event('private-chat'));
-  assert.equal(state.navigations.length, 1);
+  page.openFriends(); page.createGroup();
+  assert.deepEqual(state.navigations, ['/social/pages/chat/index?id=private-chat', '/social/pages/friends/index', '/social/pages/group-create/index']);
+  assert.equal(state.calls.length, reads, 'entry navigation does not mark chats or notices read');
+  for (const method of ['toggleMenu', 'selectMenu']) assert.equal(typeof page[method], 'undefined');
+  const openEntries = () => { page.openConversation(event('private-chat')); page.openFriends(); page.createGroup(); };
+  page.data.busy = true; openEntries(); page.data.busy = false;
+  page.onHide(); openEntries();
+  assert.equal(state.navigations.length, 3);
   await page.onShow();
   state.navigationFail = true; page.openConversation(event('private-chat'));
   assert.match(state.toasts.at(-1), /无法打开/);
-  state.navigationFail = false; page.onUnload(); page.openConversation(event('private-chat'));
-  assert.equal(state.navigations.length, 1);
+  state.navigationFail = false; page.onUnload(); openEntries();
+  assert.equal(state.navigations.length, 3);
 });
 
 test('inbox search includes chat content while preserving independent unread counts without friend requests', async t => {
@@ -137,23 +141,26 @@ test('new searches invalidate pending chat pages and custom navigation fits the 
   assert.equal(page.data.chatUnreadCount, 0);
 });
 
-test('inbox filters retired groups from initial and subsequent pages without changing notification state', async t => {
+test('inbox keeps groups and direct chats from every page without changing notification state', async t => {
   const { page, handlers, state } = fixture(t);
   handlers.listConversations = payload => ({ items: payload.cursor
     ? [{ id: 'older-group', kind: 'group', name: '旧群' }, { id: 'private-second', kind: 'direct', name: '宠友乙', unreadCount: 1 }]
     : [{ id: 'old-group', kind: 'group', name: '旧群' }, { id: 'private-first', kind: 'direct', name: '宠友甲', unreadCount: 1 }],
     unreadCount: 2, ...(payload.cursor ? {} : { nextCursor: 'second' }) });
   await page.onLoad();
-  assert.deepEqual(page.data.conversations.map(item => item.id), ['private-first']);
+  assert.deepEqual(page.data.conversations.map(item => item.id), ['old-group', 'private-first']);
   await page.loadMoreConversations();
-  assert.deepEqual(page.data.conversations.map(item => item.id), ['private-first', 'private-second']);
+  assert.deepEqual(page.data.conversations.map(item => item.id), ['old-group', 'private-first', 'older-group', 'private-second']);
   page.openConversation(event('old-group')); page.openConversation(event('older-group'));
-  assert.deepEqual(state.navigations, []);
+  assert.deepEqual(state.navigations, ['/social/pages/chat/index?id=old-group', '/social/pages/chat/index?id=older-group']);
+  assert.equal(state.calls.some(call => call.action === 'readConversation'), false);
+  const groups = page.data.inboxItems.filter(item => item.kind === 'group');
+  assert.equal(groups.length, 2); assert.ok(groups.every(item => item.sourceLabel === '群聊'));
   assert.equal(page.data.chatUnreadCount, 2); assert.equal(page.data.unreadCount, 5);
   assert.ok(state.calls.filter(call => call.action === 'listConversations').every(call => !Object.hasOwn(call.payload, 'kind')));
 });
 
-test('all notifications retain every kind in a title-first list with notification categories and no friend or group controls', async t => {
+test('all notifications retain every kind in one title-first timeline with separate friends and group entry buttons', async t => {
   const { page, state, messages } = fixture(t);
   await page.onLoad();
   assert.equal(page.data.unreadCount, 5);
@@ -169,11 +176,11 @@ test('all notifications retain every kind in a title-first list with notificatio
   const markup = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/messages/index.wxml'), 'utf8');
   assert.match(markup, /wx:for="{{inboxItems}}" wx:key="rowKey"/);
   assert.doesNotMatch(markup, /class="conversation-section"/);
-  assert.doesNotMatch(markup, /私聊|聊天/);
-  assert.doesNotMatch(markup, /createGroup|group-avatar|群聊/);
+  assert.match(markup, /bindtap="openFriends"/);
+  assert.match(markup, /bindtap="createGroup"/);
   assert.match(markup, /item\.displayTitle/); assert.match(markup, /item\.summaryText/);
   assert.match(markup, /bindtap="selectCategory"/);
-  assert.doesNotMatch(markup, /selectMenu|openFriends|message-entries|message-menu|friend-request-banner|消息仅对你可见/);
+  assert.doesNotMatch(markup, /selectMenu|message-menu|friend-request-banner|消息仅对你可见/);
   assert.doesNotMatch(markup, /<image\b/, 'compact notices use a consistent icon, not actor avatars or covers');
   assert.ok(markup.lastIndexOf('message-mode') > markup.lastIndexOf('message-list'), 'the local experience note stays at the bottom');
   for (const match of markup.matchAll(/\b(?:bind|catch)(?:tap|input|change|confirm|error)="([^"]+)"/g)) assert.equal(typeof page[match[1]], 'function', match[1]);

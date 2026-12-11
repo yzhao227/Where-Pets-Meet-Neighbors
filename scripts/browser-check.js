@@ -51,9 +51,11 @@ async function run(){
   assert.equal(await page.evaluate(()=>window.MiniPreview.current.data.posts.find(post=>post.id==='demo-post-1').isLiked),false,'verification never auto-retries an interaction');
   await mini.locator('.card-like[data-id="demo-post-1"]').click();
   await page.waitForFunction(()=>window.MiniPreview.current.route==='pages/community/index'&&window.MiniPreview.current.data.posts.find(post=>post.id==='demo-post-1').isLiked);
-  await mini.locator('.discovery-author[data-id="demo-lin"]').first().click();await ready('pages/author/index');
+  await mini.locator('.discovery-card[data-id="demo-post-1"]').click();await ready('pages/post/index');
+  await mini.locator('.post-author-row .author-meta[data-id="demo-lin"]').click();await ready('pages/author/index');
   await mini.locator('.follow-button').click();await page.waitForFunction(()=>!window.MiniPreview.current.data.loading&&window.MiniPreview.current.data.user.isFollowing);
   await page.locator('#device').screenshot({path:path.join(output,'author.png')});
+  await page.locator('#native-back').click();await ready('pages/post/index');
   await page.locator('#native-back').click();await ready('pages/community/index');
   await mini.locator('.feed-tab[data-id="following"]').click();
   await page.waitForFunction(()=>!window.MiniPreview.current.data.loading&&window.MiniPreview.current.data.feed==='following');

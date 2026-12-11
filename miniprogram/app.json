@@ -8,7 +8,6 @@
     "pages/circle-square/index",
     "pages/post/index",
     "pages/event/index",
-    "pages/profile/index",
     "pages/records/index",
     "pages/blocked/index",
     "pages/manage/index",
@@ -42,9 +41,38 @@
       "pages": [
         "pages/friends/index",
         "pages/chat/index",
+        "pages/group-create/index",
         "pages/contribute/index",
         "pages/submissions-manage/index",
         "pages/private-library/index"
+      ]
+    },
+    {
+      "root": "media",
+      "name": "media",
+      "pages": [
+        "pages/index"
+      ]
+    },
+    {
+      "root": "media2",
+      "name": "media2",
+      "pages": [
+        "pages/index"
+      ]
+    },
+    {
+      "root": "media3",
+      "name": "media3",
+      "pages": [
+        "pages/index"
+      ]
+    },
+    {
+      "root": "pages/profile",
+      "name": "profile",
+      "pages": [
+        "index"
       ]
     }
   ],

@@ -32,33 +32,29 @@
     }
   },
   "packOptions": {
-    "ignore": [
+    "ignore": [],
+    "include": [
       {
-        "type": "folder",
-        "value": "media"
+        "type": "file",
+        "value": "pages/post/_player.js"
       },
       {
         "type": "folder",
-        "value": "media2"
+        "value": "media/clips"
       },
       {
         "type": "folder",
-        "value": "media3"
+        "value": "media2/clips"
       },
       {
         "type": "folder",
-        "value": "assets/curated-video"
+        "value": "media3/clips"
       },
       {
         "type": "folder",
         "value": "assets/curated-poster"
-      },
-      {
-        "type": "file",
-        "value": "pages/post/_player.js"
       }
-    ],
-    "include": []
+    ]
   },
   "simulatorPluginLibVersion": {},
   "editorSetting": {}

@@ -37,6 +37,30 @@ function latestSource(sources) {
 }
 
 const guides = {
+  'event-yuyuan-christmas-pet-market-2026': {
+    evidenceSignature: '1067:90834f682cf60f10',
+    sourceUrl: 'https://bj.huodongxing.com/event/8888829565000?qd=8828363103856',
+    state: 'guide', label: '活动行领入场券', title: '在活动行核对本场活动与票种',
+    steps: [
+      { title: '搜索并核对本场', text: '在活动行搜索“愚园路圣诞宠物生活市集CHRISTMAS PET MARKET”，确认日期为2026年12月24—27日、地址愚园路905号，主办方为毛髦研究所。' },
+      { title: '选择所需票种', text: '票种页提供免费入场券；28元咖啡+福袋、38元热红酒+福袋、68元圣诞福袋为可选消费。按页面确认领取条件及余量，手作和摄影体验需另问安排与费用。' },
+      { title: '行前确认开放与携宠', text: '整体活动首日12:00开始、末日19:00结束；每日时段、最晚入场和具体入口待确认。携宠先问种类、体型、牵引、健康证明及室内工坊准入要求，再按确认信息出发。' }
+    ],
+    note: '免费范围仅入场券，其他消费另计；本页提供主办方公开来源和操作指引，不代为报名或保证余量。工坊课表、体验参与方式与每日开放安排等待主办方后续说明。',
+    actionLabel: '查看主办方公告'
+  },
+  'event-tabo-rongrong-christmas-2026': {
+    evidenceSignature: '1316:3d5c11f395af949b',
+    sourceUrl: 'https://news.qq.com/rain/a/20261124A06QEF00',
+    state: 'guide', label: '按票种确认携宠', title: '到“TOPS上海它博会”小程序核对票种与场次',
+    steps: [
+      { title: '找到本场购票页', text: '在微信搜索“TOPS上海它博会”小程序，核对11月27—29日茸茸圣诞集及西岸凤巢·大师公园场地，查看当前售价和余票。' },
+      { title: '携犬选对票种', text: '场地方票价图标注亲子票为1人1宠、需犬证；单人票和双人票均不可携宠。购票前再确认犬种、体型、健康证明、牵引及其他宠物准入条件。' },
+      { title: '按当天时段出发', text: '海报时段为27日15:00—20:00，28日、29日11:00—20:00；最晚入场、具体入口和体验项目排期另行确认。出发前查看临时通知，带好规定凭证。' }
+    ],
+    note: '每日时段按项目页链接的原始海报记录；下方打开含场地方票价图的公开报道。未核实可直接跳转的购票链接，不保证早鸟票或余量；手作、巡游和派对的最终场次仍待公布。',
+    actionLabel: '查看票务说明'
+  },
   'event-kunxiu-lake-pet-carnival-2026': {
     evidenceSignature: '1095:988d79373fa25a2f',
     sourceUrl: 'https://mp.weixin.qq.com/s?__biz=MzI1MjY0NzEwNA==&mid=2247721719&idx=1&sn=67a45f65c765fe03702c4e3c8170051f&chksm=e8edc6fb9e46c39e532e6373a65f760140f08d8a218905db2db09cd91be0f352fa93fd784806&scene=27',
@@ -58,16 +82,16 @@ const guides = {
     actionLabel: '查看展期预告'
   },
   'event-shanghai-pet-fashion-week-2026': {
-    evidenceSignature: '1489:274e04e42a561eca',
+    evidenceSignature: '2423:e389ead2b1a2c234',
     sourceUrl: 'https://jsj.top/f/P3iRYG',
     state: 'guide', label: '观秀免费预约', title: '选择观秀场次，填写限量通票预约表',
     steps: [
-      { title: '每天最多选3场', text: '打开预约表，选择10月30日—11月1日场次并填写联系与身份信息；海报注明至11月1日、各场额满为止。' },
+      { title: '每天最多选3场', text: '打开预约表，选择10月30日—11月1日场次并填写联系与身份信息；海报注明至11月1日、各场额满为止。10月30日晚间查阅，10月31日16:30—17:00 Petstar场次已满；其余场次余量以预约表实时结果为准。' },
       { title: '携宠先读准入规则', text: '在表单登记是否携宠。携犬需养犬登记证、成年人牵引，大型犬戴嘴套；其他种类先咨询，阅读规则后自行确认。' },
-      { title: '提前15分钟签到', text: '保存报名确认信息，按确认场次抵达；开幕式开场后不可入场。驾车停7号楼停车场，运动体验需另行核实。' }
+      { title: '提前15分钟签到', text: '保存报名确认信息，按确认场次抵达；开幕式开场后不可入场。驾车停7号楼停车场，运动和手作体验需另行核实。' }
     ],
     contactLabel: '观秀预约咨询', contact: '021-60708201',
-    note: '链接来自杨浦区政府公告的观秀二维码；海报与表单个别场次时刻不同，以预约确认信息为准。免费范围为观秀预约，市集消费及其他体验另询，不保证余量。',
+    note: '链接来自杨浦区政府公告的观秀二维码；海报与表单个别场次时刻不同，以预约确认信息为准。集章打卡时段另见活动说明，不作为秀场入场时间。免费范围为观秀预约，市集消费及其他体验另询，不保证余量。',
     actionLabel: '预约观秀'
   },
   'event-british-library-cats-2026': {
@@ -79,12 +103,12 @@ const guides = {
     actionLabel: '查看官方说明'
   },
   'event-miaosheng-museum-2026': {
-    evidenceSignature: '744:ee9a82757e4b8155',
-    sourceUrl: 'https://news.qq.com/rain/a/20260709A09OQT00',
+    evidenceSignature: '895:eb251d5b26b85055',
+    sourceUrl: 'https://news.qq.com/rain/a/20260729A0ATE900',
     label: '携猫提前预约', title: '到「喵生博物馆」公众号确认场次与携猫名额',
     steps: [
       { title: '先确认开放与票务', text: '通过官方公众号或咨询电话，核对当天开放、剧场排期及当前票价。7月公布的每天10:00—20:00安排供参考。' },
-      { title: '携猫单独预约', text: '在「喵生博物馆」官方公众号提前预约携猫参观；确认名额及入场要求，适合能适应陌生环境的猫，由主人陪同。' },
+      { title: '备材料，单独约携猫', text: '在「喵生博物馆」官方公众号确认携猫预约入口；7月29日报道称小程序预约需上传免疫证明和猫咪头像照片。先核对当前材料要求及名额，由主人陪同。' },
       { title: '按预约指引到馆', text: '目的地是博成路850号世博展览馆北广场STATION X；具体入口和所需凭证按预约确认信息准备。' }
     ],
     contactLabel: '展馆公开咨询', contact: '021-68812361 / 4001351018',

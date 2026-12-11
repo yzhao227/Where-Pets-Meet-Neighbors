@@ -55,18 +55,19 @@
 .community-page .cover-kind.kind-meetup{background:rgba(242,247,235,.96);color:#61724B;}
 .community-page .photo-count{top:14rpx;right:14rpx;padding:6rpx 10rpx;border-radius:10rpx;font-size:22rpx;line-height:1.4;background:rgba(33,36,40,.65);}
 .cover-place{position:absolute;left:10rpx;right:10rpx;bottom:10rpx;padding:7rpx 10rpx;border-radius:9rpx;background:rgba(25,29,35,.6);color:#fff;font-size:20rpx;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.video-mark{position:absolute;right:14rpx;bottom:14rpx;padding:6rpx 12rpx;border-radius:10rpx;background:rgba(25,29,35,.7);color:#FFFFFF;font-size:22rpx;line-height:1.4;}
+.cover-place.above-video{bottom:58rpx;}
+.community-page .video-cover-fallback{height:320rpx;background:#EEF1F1;}
 .community-page .discovery-body{padding:16rpx 4rpx 0;}
 .community-page .discovery-title{font-size:28rpx;font-weight:600;line-height:1.5;color:#24262D;}
-.discovery-labels{display:flex;align-items:center;gap:10rpx;min-width:0;margin-top:5rpx;}
-.discovery-label{display:flex;align-items:center;gap:4rpx;min-width:0;max-width:58%;min-height:28px;padding:3rpx 0;font-size:22rpx;line-height:1.4;color:#796C60;}
-.topic-label{flex:1;color:#737981;}
+.discovery-labels{display:flex;flex:1;flex-wrap:wrap;align-items:center;gap:0 10rpx;min-width:0;}
+.discovery-label{display:flex;align-items:center;gap:4rpx;min-width:0;max-width:100%;min-height:28px;padding:3rpx 0;font-size:22rpx;line-height:1.4;color:#796C60;}
+.topic-label{color:#737981;}
 .label-symbol{flex-shrink:0;font-size:23rpx;}
 .label-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.community-page .discovery-footer{margin-top:0;gap:8rpx;min-height:44px;}
-.community-page .discovery-author{min-height:44px;gap:8rpx;}
-.community-page .discovery-author image{width:34rpx;height:34rpx;min-width:34rpx;}
-.community-page .discovery-author .author-name-line{display:block;min-width:0;font-size:22rpx;line-height:1.4;color:#737981;}
-.community-page button.card-like{display:flex;align-items:center;justify-content:flex-end;gap:5rpx;min-width:44px;min-height:44px;padding:0;font-size:22rpx;}
+.community-page .discovery-footer{margin-top:5rpx;gap:8rpx;min-height:44px;}
+.community-page .discovery-footer.labels-only{min-height:0;}
+.community-page button.card-like{display:flex;align-items:center;justify-content:flex-end;gap:5rpx;min-width:44px;min-height:44px;margin-left:auto;padding:0;font-size:22rpx;}
 .community-page button.card-like>text{font-size:32rpx;}
 .community-page button.card-like .like-count{font-size:22rpx;}
 .community-page .text-cover{min-height:280rpx;padding:26rpx 22rpx;border-radius:22rpx;background:#F5EAE1;}
@@ -102,6 +103,6 @@ button.animal-chip.hidden-chosen{background:#EAF2F5;border-color:#A4BDC8;color:#
 button.clear-hidden{min-height:44px;font-size:24rpx;color:#617B88;padding:0 8rpx;}
 .sheet-footer{padding:16rpx 26rpx calc(22rpx + env(safe-area-inset-bottom));border-top:1rpx solid #E8E3DC;background:#FAF8F5;}
 button.sheet-done{display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;background:#CC4A37;color:#FFFFFF;border-radius:16rpx;font-size:28rpx;line-height:1.5;}
-@media(max-width:350px){.community-brand{font-size:20px;}.community-page{padding-left:20rpx;padding-right:20rpx;}.feed-tabs{gap:24rpx;}.community-page button.feed-tab{font-size:16px;}.browse-tools{gap:8rpx;}.community-page button.browse-tool{padding:0 10rpx;font-size:12px;}.search-input{font-size:12px;}.community-page .discovery-grid{gap:16rpx;}.community-page .discovery-title{font-size:13px;}.community-page .text-cover-copy{font-size:14px;}.community-page .discovery-label,.community-page .discovery-author .author-name-line,.community-page button.card-like .like-count{font-size:11px;}.media-placeholder{font-size:12px;}}
+@media(max-width:350px){.community-brand{font-size:20px;}.community-page{padding-left:20rpx;padding-right:20rpx;}.feed-tabs{gap:24rpx;}.community-page button.feed-tab{font-size:16px;}.browse-tools{gap:8rpx;}.community-page button.browse-tool{padding:0 10rpx;font-size:12px;}.search-input{font-size:12px;}.community-page .discovery-grid{gap:16rpx;}.community-page .discovery-title{font-size:13px;}.community-page .text-cover-copy{font-size:14px;}.community-page .discovery-label,.community-page button.card-like .like-count{font-size:11px;}.media-placeholder{font-size:12px;}}
 @media(prefers-reduced-motion:reduce){.community-page .discovery-cover{transition:none;}.feed-loading-spinner{animation:none;}}
 .community-page button:focus-visible,.community-filter-layer button:focus-visible{outline:2px solid #CC4A37;outline-offset:2px;}

@@ -108,6 +108,16 @@ const maoqiuPark = require('./nearby-places-20261015');
 const kunxiuCarnival = require('./nearby-events-20261018');
 const october19Events = require('./nearby-events-20261019');
 const october21Events = require('./nearby-events-20261021');
+const october27Places = require('./nearby-places-20261027');
+const october30Places = require('./nearby-places-20261030');
+const november12Places = require('./nearby-places-20261112');
+const november13Events = require('./nearby-events-20261113');
+const november17Events = require('./nearby-events-20261117');
+const november20Events = require('./nearby-events-20261120');
+const november25Places = require('./nearby-places-20261125');
+const november26Places = require('./nearby-places-20261126');
+const november26Events = require('./nearby-events-20261126');
+const december08Events = require('./nearby-events-20261208');
 const guides = require('./nearby-guides');
 const enrichment = require('./nearby-enrichment');
 const newEnrichment = require('./nearby-enrichment-20260930');
@@ -126,8 +136,8 @@ const baseAreas = {
   // The historical race required points, not a verified cash ticket price.
   'event-weijing-spartan-2026': { district: '闵行区', playTags: ['social'], petPlayTags: ['agility'], feeType: 'unknown' }
 };
-const allRecords = records.concat(placeExtras, newPlaces, eventExtras, newEvents, octoberEvents, turtleExpo, acePetZone, miaoshengMuseum, britishLibraryCats, petFashionWeek, adoptionSpace, petfair2027, maoqiuPark, kunxiuCarnival, october19Events, october21Events).map(record => ({
+const allRecords = records.concat(placeExtras, newPlaces, eventExtras, newEvents, octoberEvents, turtleExpo, acePetZone, miaoshengMuseum, britishLibraryCats, petFashionWeek, adoptionSpace, petfair2027, maoqiuPark, kunxiuCarnival, october19Events, october21Events, october27Places, october30Places, november12Places, november13Events, november17Events, november20Events, november25Places, november26Places, november26Events, december08Events).map(record => ({
   ...record, ...(baseAreas[record.id] || {}), ...(enrichment[record.id] || {}), ...(newEnrichment[record.id] || {})
 })).map(withSourcePhoto);
 
-module.exports = { records: allRecords, guides, region, checkedAt: '2026-10-21' };
+module.exports = { records: allRecords, guides, region, checkedAt: '2026-12-08' };

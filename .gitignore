@@ -24,6 +24,7 @@ infra/deployment.local.json
 # Local WeChat application drafts and account screenshots contain contact data.
 /output/wechat-privacy-0.4.1-20261014-form-draft.json
 /output/wechat-privacy-0.4.1-20261014.txt
+/output/wechat-privacy-0.5.0-20261022.txt
 /output/wechat-location-permissions-2026-10-14/
 
 # Keep source evidence; omit downloaded research pages and candidate media.

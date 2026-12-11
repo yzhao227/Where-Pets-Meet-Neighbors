@@ -82,6 +82,25 @@ function deferred() {
   return { promise, resolve };
 }
 
+test('restored video cards show duration and open details without restoring the removed homepage author row', async t => {
+  const video = { url: 'https://example.invalid/pet.mp4', poster: 'https://example.invalid/poster.jpg', durationSeconds: 9, width: 480, height: 854 };
+  const { effects } = fixture(t, async action => {
+    assert.equal(action, 'listPosts');
+    return { items: [post('video-card', { images: [], video, contentType: 'video' }), post('image-card')] };
+  });
+  const page = await mount(t);
+  const card = displayedPost(page, 'video-card');
+  assert.equal(card.video, true);
+  assert.equal(card.videoDurationText, '0:09');
+  assert.equal(card.coverSrc, video.poster);
+  assert.equal(card.coverRatio, 'portrait');
+  assert.equal(card.imageCount, 0);
+  assert.equal(card.author, undefined);
+  assert.equal(displayedPost(page, 'image-card').video, false);
+  page.openPost(event({ id: 'video-card' }));
+  assert.equal(effects.navigations.at(-1), '/pages/post/index?id=video-card');
+});
+
 test('signed cover retry reauthorizes only its card and preserves loaded pages and column positions', async t => {
   const pending = deferred();
   const expired = 'https://example.invalid/signed.jpg?signature=expired', renewed = expired.replace('expired', 'renewed');
@@ -862,7 +881,7 @@ test('real API visibility changes refresh public content while memberships do no
   assert.equal(page.data.posts[0].isLiked, true);
   assert.equal(page.data.posts[0].commentCount, 1);
 
-  page.openAuthor(event({ id: first.author.id }));
+  page.openPost(event({ id: first.id }));
   page.onHide();
   await api.call('blockUser', { userId: first.author.id, block: true });
   await page.onShow();

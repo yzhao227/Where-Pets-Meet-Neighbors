@@ -34,6 +34,17 @@ function isPackaged(file){
 const packaged=all.filter(isPackaged);
 bytes=packaged.reduce((sum,file)=>sum+fs.statSync(file).size,0);
 const contentPolicy=require(path.join(mini,'data/content-policy'));
+// Video paths are read from catalogue data, and the shared controller is loaded
+// by subpackages. Keep these dependencies when WeChat prunes unused resources.
+const videoPackages=packages.filter(pkg=>/^media[2-9]?$/.test(pkg.root));
+const included=project.packOptions&&project.packOptions.include||[];
+if(contentPolicy.videoEnabled){
+ if(!included.some(entry=>entry.type==='file'&&entry.value==='pages/post/_player.js'))issues.push('视频分包共享控制器 pages/post/_player.js 必须显式包含在微信上传包中');
+ for(const pkg of videoPackages){
+  if(!included.some(entry=>entry.type==='folder'&&entry.value===pkg.root+'/clips'))issues.push('视频分包 '+pkg.root+' 的 clips 目录必须显式包含在微信上传包中');
+  if(!pkg.pages.includes('pages/index'))issues.push('视频分包 '+pkg.root+' 缺少同包播放页');
+ }
+}
 if(!contentPolicy.videoEnabled){
  for(const folder of ['media','media2','media3','assets/curated-video','assets/curated-poster'])if(!ignored.some(entry=>entry.type==='folder'&&entry.value===folder))issues.push('视频已停用，上传包必须排除 '+folder);
  if(!ignored.some(entry=>entry.type==='file'&&entry.value==='pages/post/_player.js'))issues.push('视频已停用，上传包必须排除 pages/post/_player.js');

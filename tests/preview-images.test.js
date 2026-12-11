@@ -202,7 +202,7 @@ test('the compose publish control follows attachment state across preview redraw
   assert.ok(tag, 'exercise the actual compose publish button attributes');
   const attributes = Object.fromEntries(Array.from(tag[0].matchAll(/([\w-]+)="([^"]*)"/g), match => [match[1], match[2]]));
   const adapter = runtime({ queued: true });
-  const targetPage = { route: 'pages/compose/index', data: { busy: false, uploadsBusy: false, hasVideoAttachment: false, pendingUploads: [], failedUploads: [] } };
+  const targetPage = { route: 'pages/compose/index', data: { busy: false, uploadsBusy: false, hasVideoAttachment: false, mediaConflict: false, pendingUploads: [], failedUploads: [] } };
   let submissions = 0;
   targetPage[attributes.bindtap] = () => { submissions += 1; };
   targetPage.setData = values => { Object.assign(targetPage.data, values); adapter.scheduleRender(); };
@@ -230,10 +230,17 @@ test('the compose publish control follows attachment state across preview redraw
   button().click();
   assert.equal(submissions, 2);
   update({ hasVideoAttachment: true });
-  assert.equal(button().disabled, true, 'even a completed legacy video blocks submission');
-  button().click(); assert.equal(submissions, 2);
-  update({ hasVideoAttachment: false });
-  assert.equal(button().disabled, false, 'explicitly removing legacy video permits text and image submission');
+  assert.equal(button().disabled, false, 'a completed video without unfinished media is publishable');
+  button().click(); assert.equal(submissions, 3);
+  update({ mediaConflict: true });
+  assert.equal(button().disabled, true, 'a recovered draft mixing video and photos must be resolved first');
+  button().click(); assert.equal(submissions, 3);
+  update({ mediaConflict: false, pendingUploads: [{ ticketId: 'pending-video', mediaType: 'video' }] });
+  assert.equal(button().disabled, true, 'an unfinished video still blocks submission');
+  update({ pendingUploads: [], uploadsBusy: true });
+  assert.equal(button().disabled, true, 'restoring attachment ownership blocks submission');
+  update({ uploadsBusy: false });
+  assert.equal(button().disabled, false, 'verified video media enables submission after restoration');
 });
 
 test('image lazy-load is resolved before src and all images decode asynchronously', () => {
