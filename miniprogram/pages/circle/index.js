@@ -2,6 +2,14 @@ const s = require('../_shared');
 const preferences = require('../../data/feed-preferences');
 const topics = require('../../data/topics');
 
+function routeTopic(value) {
+  if (typeof value !== 'string') return '';
+  // Navigation/share URLs encode Chinese topic names. Decode only at the
+  // route boundary, before validating against the canonical taxonomy.
+  try { return topics.normalizeTopic(decodeURIComponent(value)); }
+  catch (_) { return ''; }
+}
+
 function contentCard(item) {
   const post = s.post(item);
   const source = post.source;
@@ -15,7 +23,7 @@ s.register({
   data: { loading: true, error: '', circle: null, topic: '', posts: [], excludedAnimalTypes: [], preferenceError: '', nextCursor: null, moreBusy: false, busy: false },
   onLoad(options = {}) {
     this.id = typeof options.id === 'string' ? options.id.trim() : '';
-    this.topic = topics.normalizeTopic(options.topic);
+    this.topic = routeTopic(options.topic);
     this._invalidTopic = !!options.topic && !this.topic;
     s.safe(this, { topic: this.topic });
     return this.refresh();

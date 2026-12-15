@@ -1,15 +1,17 @@
 <view class="community-navbar" style="padding-top:{{statusBarHeight}}px;"><view class="community-navbar-row" style="height:{{navigationHeight}}px;padding-left:{{navigationInset}}px;padding-right:{{navigationInset}}px;"><view class="community-brand"><image class="brand-logo" src="/assets/tab-community-active.png" mode="aspectFit" aria-hidden="true"/><text>有宠有邻</text></view></view></view>
 <view class="page community-page">
-  <view class="feed-navigation">
+  <view class="feed-navigation {{searchFocused || searchInput || query ? 'searching' : ''}}">
     <view class="feed-tabs"><button wx:for="{{feeds}}" wx:key="id" class="feed-tab {{feed === item.id ? 'selected' : ''}}" bindtap="selectFeed" data-id="{{item.id}}" aria-pressed="{{feed === item.id}}">{{item.name}}</button></view>
-    <button wx:if="{{!personalMode}}" class="publish-shortcut" bindtap="compose" aria-label="发布分享"><text class="publish-label" aria-hidden="true">＋</text></button>
-  </view>
-  <view class="browse-tools {{searchFocused || searchInput || query ? 'searching' : ''}}">
-    <view class="search-bar {{searchFocused || searchInput || query ? 'active' : ''}}">
-      <button class="search-button" bindtap="search" aria-label="搜索"><view class="search-symbol" aria-hidden="true"></view></button>
-      <input class="search-input" value="{{searchInput}}" focus="{{searchFocused}}" bindfocus="focusSearch" bindblur="blurSearch" bindinput="inputSearch" bindconfirm="search" confirm-type="search" maxlength="60" placeholder="{{personalMode ? '搜索精选内容' : '搜索宠物日常'}}" placeholder-class="search-placeholder" aria-label="{{personalMode ? '搜索精选内容' : '搜索日常、问题或话题'}}"/>
-      <button wx:if="{{searchInput}}" class="search-clear" bindtap="clearSearch" aria-label="清空搜索">×</button>
+    <view class="feed-actions">
+      <view class="search-bar {{searchFocused || searchInput || query ? 'active' : ''}}">
+        <button class="search-button" bindtap="search" aria-label="搜索"><view class="search-symbol" aria-hidden="true"></view></button>
+        <input class="search-input" value="{{searchInput}}" focus="{{searchFocused}}" bindfocus="focusSearch" bindblur="blurSearch" bindinput="inputSearch" bindconfirm="search" confirm-type="search" maxlength="60" placeholder="{{searchFocused || searchInput || query ? (personalMode ? '搜索精选内容' : '搜索宠物日常') : '搜索'}}" placeholder-class="search-placeholder" aria-label="{{personalMode ? '搜索精选内容' : '搜索日常、问题或话题'}}"/>
+        <button wx:if="{{searchInput}}" class="search-clear" bindtap="clearSearch" aria-label="清空搜索">×</button>
+      </view>
+      <button wx:if="{{!personalMode}}" class="publish-shortcut" bindtap="compose" aria-label="发布分享"><text class="publish-label" aria-hidden="true">＋</text></button>
     </view>
+  </view>
+  <view class="browse-tools">
     <button class="browse-tool {{animalFiltersOpen || animalType || excludedAnimalTypes.length ? 'active' : ''}}" bindtap="toggleAnimalFilters" aria-label="{{animalFilterLabel}}" aria-expanded="{{animalFiltersOpen}}">
       <view class="filter-symbol" aria-hidden="true"><view></view><view></view></view>
       <text class="filter-button-label">{{animalFilterTitle}}</text>

@@ -132,7 +132,7 @@ s.register({
   data: {
     loading: true, error: '', items: [], nextCursor: null, moreBusy: false,
     ...counts({}), busy: false, mode: '', category: 'all', categoryTitle: '全部通知', notificationLoading: false, notificationError: '',
-    searchOpen: false, searchFocused: false, searchText: '', query: '',
+    searchOpen: false, searchFocused: false, searchText: '', query: '', menuOpen: false,
     statusBarHeight: 0, navigationHeight: 44, conversations: [], conversationCursor: null, conversationMoreBusy: false,
     chatUnreadCount: null, socialError: '', notificationFrontier: null, conversationFrontier: null,
     inboxItems: [], inboxUnreadCount: null, hasMoreInbox: false, inboxMoreBusy: false, inboxError: '',
@@ -140,7 +140,7 @@ s.register({
   },
   onLoad() { this._hidden = false; safe(this, navigationSize()); return this.refresh(); },
   onShow() { const wasHidden = this._hidden; this._hidden = false; if (this._loaded || wasHidden) return this.refresh({ retain: true }); },
-  onHide() { this._hidden = true; this.cancelPendingReads(); safe(this, { searchFocused: false }); },
+  onHide() { this._hidden = true; this.cancelPendingReads(); safe(this, { searchFocused: false, menuOpen: false }); },
   onPullDownRefresh() { return this.refresh(); },
   refresh(options = {}) {
     if (this._closed || this._hidden) return;
@@ -343,8 +343,20 @@ s.register({
     const item = this.data.conversations.find(value => value.id === event.currentTarget.dataset.id);
     if (item && ['direct', 'group'].includes(item.kind)) this.navigate('/social/pages/chat/index?id=' + encodeURIComponent(item.id));
   },
-  openFriends() { if (!this._closed && !this._hidden && !this.data.busy) this.navigate('/social/pages/friends/index'); },
-  createGroup() { if (!this._closed && !this._hidden && !this.data.busy) this.navigate('/social/pages/group-create/index'); },
+  toggleMenu() {
+    if (this._closed || this._hidden || this.data.busy || this.data.searchOpen) return;
+    safe(this, { menuOpen: !this.data.menuOpen });
+  },
+  closeMenu() { if (!this._closed && !this._hidden) safe(this, { menuOpen: false }); },
+  stopTouch() {},
+  openFriends() {
+    if (this._closed || this._hidden || this.data.busy) return;
+    this.closeMenu(); this.navigate('/social/pages/friends/index');
+  },
+  createGroup() {
+    if (this._closed || this._hidden || this.data.busy) return;
+    this.closeMenu(); this.navigate('/social/pages/group-create/index');
+  },
   discoverContent() {
     if (this._closed || this._hidden || this.data.busy) return;
     wx.switchTab({ url: '/pages/community/index', fail: () => { if (!this._closed && !this._hidden) s.toast('暂时无法打开，请稍后重试'); } });
@@ -355,7 +367,7 @@ s.register({
   },
   openSearch() {
     if (this._closed || this._hidden || this.data.busy) return;
-    safe(this, { searchOpen: true, searchFocused: true, searchText: this.data.query });
+    safe(this, { searchOpen: true, searchFocused: true, searchText: this.data.query, menuOpen: false });
   },
   focusSearch() { safe(this, { searchFocused: true }); },
   blurSearch() { safe(this, { searchFocused: false }); },

@@ -73,6 +73,43 @@ function fingerprint(value) {
   return hash >>> 0;
 }
 
+// Reviewed list summaries are tied to their source fields. Scheduled or manual
+// updates invalidate only the affected summary; full facts remain in details.
+const EVENT_PREVIEWS = {
+  'event-miaosheng-museum-2026': {
+    revisions: [1772626614, 4132935179, 502305034],
+    pet: '携猫需预约 · 当前材料要求另询',
+    price: '需购票 · 现价另询',
+    date: '2026年7月3日—12月31日 · 时段据7月公告，行前确认'
+  },
+  'event-yuyuan-christmas-pet-market-2026': {
+    revisions: [785550356, 593410813, 3027767863],
+    pet: '携宠要求待公布 · 到场前确认',
+    price: '免费入场券 · 体验费用另询',
+    date: '2026年12月24日—27日 · 每日时段待公布'
+  }
+};
+function eventPreview(record) {
+  const reviewed = EVENT_PREVIEWS[record.id];
+  const policy = record.petPolicy || {};
+  const revisions = [fingerprint(JSON.stringify(record.petPolicy || null)), fingerprint(record.ticketText || ''),
+    fingerprint(JSON.stringify([record.startsAt, record.endsAt, record.dateLabel]))];
+  const valid = index => reviewed && reviewed.revisions[index] === revisions[index];
+  const pet = { allowed: '携宠可参加 · 完整要求见详情', conditional: '携宠有限制 · 请先查看要求',
+    not_allowed: '不可携宠', unknown: '携宠规则待确认' };
+  const ticket = record.ticketText || '';
+  return {
+    eventPet: record.timeStatus === 'ended' ? '已结束 · 携宠条件仅适用当时场次'
+      : valid(0) ? reviewed.pet : pet[policy.status] || pet.unknown,
+    eventPrice: record.timeStatus === 'ended' ? '当时费用见详情'
+      : valid(1) ? reviewed.price : !ticket ? '票务信息待公布'
+        : Array.from(ticket).length <= 28 ? ticket : '费用与参与方式见详情',
+    // Keep the editorial date label, including public-day caveats. Do not
+    // derive a date from an exclusive midnight end or assume daily hours.
+    eventDate: valid(2) ? reviewed.date : record.dateLabel || '具体时段待公布'
+  };
+}
+
 function presentation(record) {
   const revision = COPY_REVISIONS[record.id] || [];
   const petUnchanged = revision[0] === fingerprint(JSON.stringify(record.petPolicy || null));
@@ -91,6 +128,7 @@ function presentation(record) {
   const sceneKind = /湖|滨江/.test(record.categoryLabel) ? 'water'
     : (record.playTags || []).includes('walk') ? 'park' : 'city';
   return {
+    ...eventPreview(record),
     sceneKind, stampMonth, stampDay, stampYear,
     ticketTheme: /航班|游船/.test(record.title || '') ? 'cruise' : (record.petPlayTags || []).includes('agility') ? 'sport' : 'party',
     locationLabel: [record.district, record.area].filter(Boolean).join(' · '),

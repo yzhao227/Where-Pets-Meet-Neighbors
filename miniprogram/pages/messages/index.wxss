@@ -3,7 +3,29 @@
 .messages-navbar{position:sticky;top:0;z-index:30;background:var(--paper);}
 .messages-navbar-title{display:flex;align-items:center;justify-content:center;font-size:40rpx;font-weight:650;line-height:1.2;color:var(--ink);}
 .messages-page{padding:20rpx 30rpx 36rpx;color:var(--inbox-text);}
-.messages-page button.message-search-entry{display:flex;align-items:center;gap:18rpx;width:100%;min-height:88rpx;padding:18rpx 28rpx;background:var(--inbox-tint);border:1rpx solid var(--inbox-line);border-radius:20rpx;text-align:left;font-size:26rpx;color:var(--inbox-muted);}
+.messages-topbar{position:relative;display:flex;align-items:center;justify-content:flex-end;gap:8px;min-height:44px;}
+.messages-page button.message-tool{display:flex;align-items:center;justify-content:center;flex-shrink:0;width:44px;height:44px;padding:0;margin:0;border-radius:50%;color:var(--inbox-text);}
+.messages-page button.message-tool.active{background:var(--inbox-tint);}
+.message-plus-icon{position:relative;width:34rpx;height:34rpx;}
+.message-plus-icon::before,.message-plus-icon::after{content:"";position:absolute;background:currentColor;border-radius:2rpx;}
+.message-plus-icon::before{left:0;right:0;height:2.5rpx;top:50%;transform:translateY(-50%);}
+.message-plus-icon::after{top:0;bottom:0;width:2.5rpx;left:50%;transform:translateX(-50%);}
+.message-plus-icon.is-open{transform:rotate(45deg);}
+.message-menu-mask{position:fixed;inset:0;z-index:20;background:transparent;}
+.messages-topbar.menu-open{z-index:21;}
+.message-menu{position:absolute;right:0;top:100%;margin-top:10rpx;width:300rpx;max-width:100%;padding:8rpx 20rpx;background:var(--inbox-surface);border:1rpx solid var(--inbox-line);border-radius:22rpx;box-shadow:0 12rpx 42rpx rgba(55,44,36,.12);}
+.messages-page button.message-menu-item{position:relative;display:flex;align-items:center;gap:24rpx;min-height:48px;width:100%;padding:20rpx 8rpx;font-size:27rpx;line-height:1.5;text-align:left;color:var(--inbox-text);border-bottom:1rpx solid var(--inbox-line);border-radius:0;}
+.messages-page button.message-menu-item:last-child{border-bottom:0;}
+.menu-icon{position:relative;display:block;width:36rpx;height:36rpx;flex-shrink:0;color:var(--inbox-muted);}
+.menu-group-icon::before{content:"";position:absolute;left:0;top:3rpx;width:12rpx;height:12rpx;border:2rpx solid currentColor;border-radius:50%;}
+.menu-group-icon::after{content:"";position:absolute;left:-4rpx;bottom:0;width:21rpx;height:14rpx;border:2rpx solid currentColor;border-radius:13rpx 13rpx 4rpx 4rpx;}
+.menu-group-icon>view::before,.menu-friend-icon::before{content:"";position:absolute;right:1rpx;top:0;width:14rpx;height:14rpx;border:2rpx solid currentColor;border-radius:50%;background:var(--inbox-surface);}
+.menu-group-icon>view::after,.menu-friend-icon::after{content:"";position:absolute;right:-4rpx;bottom:0;width:25rpx;height:16rpx;border:2rpx solid currentColor;border-radius:15rpx 15rpx 4rpx 4rpx;background:var(--inbox-surface);}
+.menu-friend-icon::before{left:2rpx;right:auto;}
+.menu-friend-icon::after{left:-3rpx;right:auto;}
+.menu-friend-icon>view::before,.menu-friend-icon>view::after{content:"";position:absolute;background:currentColor;border-radius:2rpx;}
+.menu-friend-icon>view::before{right:-5rpx;top:17rpx;width:14rpx;height:2rpx;}
+.menu-friend-icon>view::after{right:1rpx;top:11rpx;width:2rpx;height:14rpx;}
 .message-search-icon{position:relative;width:26rpx;height:26rpx;border:2.5rpx solid currentColor;border-radius:50%;flex-shrink:0;margin:0 8rpx 6rpx 0;}
 .message-search-icon::after{content:"";position:absolute;right:-10rpx;bottom:-6rpx;width:14rpx;height:2.5rpx;background:currentColor;border-radius:2rpx;transform:rotate(45deg);}
 .message-searchbar{display:flex;align-items:center;gap:12rpx;min-height:88rpx;}
@@ -96,5 +118,3 @@
 .message-source{display:inline-block;font-size:21rpx;line-height:1.5;margin-top:12rpx;padding:3rpx 10rpx;border-radius:7rpx;background:var(--inbox-tint);color:var(--inbox-muted);}
 .message-source-direct{color:#526E64;background:#EDF1F0;}
 .inbox-sync-error{margin:0 0 16rpx;background:var(--inbox-accent-soft);border-radius:18rpx;}
-
-.message-social-actions{display:flex;gap:16rpx;margin:18rpx 0 12rpx;}.message-social-actions>button{flex:1;min-height:84rpx;display:flex;align-items:center;justify-content:center;padding:16rpx 20rpx;border:1rpx solid #E9E5E1;border-radius:18rpx;background:#FFF;font-size:26rpx;line-height:1.5;color:#655B54;}

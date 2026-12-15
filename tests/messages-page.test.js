@@ -94,7 +94,6 @@ test('conversation, friends and group navigation ignore busy, hidden or closed p
   page.openFriends(); page.createGroup();
   assert.deepEqual(state.navigations, ['/social/pages/chat/index?id=private-chat', '/social/pages/friends/index', '/social/pages/group-create/index']);
   assert.equal(state.calls.length, reads, 'entry navigation does not mark chats or notices read');
-  for (const method of ['toggleMenu', 'selectMenu']) assert.equal(typeof page[method], 'undefined');
   const openEntries = () => { page.openConversation(event('private-chat')); page.openFriends(); page.createGroup(); };
   page.data.busy = true; openEntries(); page.data.busy = false;
   page.onHide(); openEntries();
@@ -104,6 +103,41 @@ test('conversation, friends and group navigation ignore busy, hidden or closed p
   assert.match(state.toasts.at(-1), /无法打开/);
   state.navigationFail = false; page.onUnload(); openEntries();
   assert.equal(state.navigations.length, 3);
+});
+
+test('compact actions dismiss safely and preserve category, inbox and unread state', async t => {
+  const { page, state } = fixture(t);
+  await page.onLoad();
+  await page.selectCategory(event('comments'));
+  const before = structuredClone({ items: page.data.inboxItems, unread: page.data.inboxUnreadCount });
+  const calls = state.calls.length;
+  assert.equal(page.data.menuOpen, false);
+  page.toggleMenu(); assert.equal(page.data.menuOpen, true);
+  page.closeMenu(); assert.equal(page.data.menuOpen, false);
+  page.toggleMenu(); page.toggleMenu(); assert.equal(page.data.menuOpen, false);
+  page.toggleMenu(); page.openSearch();
+  assert.equal(page.data.menuOpen, false);
+  assert.equal(page.data.searchOpen, true);
+  page.toggleMenu(); assert.equal(page.data.menuOpen, false, 'menu cannot open over search');
+  await page.cancelSearch();
+  page.toggleMenu(); page.openFriends();
+  assert.equal(page.data.menuOpen, false);
+  page.toggleMenu(); page.createGroup();
+  assert.equal(page.data.menuOpen, false);
+  assert.deepEqual(state.navigations, ['/social/pages/friends/index', '/social/pages/group-create/index']);
+  assert.equal(state.calls.length, calls, 'opening tools or chat entry pages does not read or write messages');
+  assert.equal(page.data.category, 'comments');
+  assert.deepEqual({ items: page.data.inboxItems, unread: page.data.inboxUnreadCount }, before);
+  page.data.busy = true; page.toggleMenu(); assert.equal(page.data.menuOpen, false);
+  page.data.busy = false; page.toggleMenu(); page.onHide();
+  assert.equal(page.data.menuOpen, false);
+  page.toggleMenu(); assert.equal(page.data.menuOpen, false);
+  await page.onShow();
+  state.navigationFail = true; page.toggleMenu(); page.openFriends();
+  assert.equal(page.data.menuOpen, false);
+  assert.match(state.toasts.at(-1), /无法打开/);
+  page.onUnload(); page.toggleMenu(); page.closeMenu();
+  assert.equal(state.writesAfterUnload, 0);
 });
 
 test('inbox search includes chat content while preserving independent unread counts without friend requests', async t => {
@@ -180,7 +214,7 @@ test('all notifications retain every kind in one title-first timeline with separ
   assert.match(markup, /bindtap="createGroup"/);
   assert.match(markup, /item\.displayTitle/); assert.match(markup, /item\.summaryText/);
   assert.match(markup, /bindtap="selectCategory"/);
-  assert.doesNotMatch(markup, /selectMenu|message-menu|friend-request-banner|消息仅对你可见/);
+  assert.doesNotMatch(markup, /selectMenu|friend-request-banner|消息仅对你可见/);
   assert.doesNotMatch(markup, /<image\b/, 'compact notices use a consistent icon, not actor avatars or covers');
   assert.ok(markup.lastIndexOf('message-mode') > markup.lastIndexOf('message-list'), 'the local experience note stays at the bottom');
   for (const match of markup.matchAll(/\b(?:bind|catch)(?:tap|input|change|confirm|error)="([^"]+)"/g)) assert.equal(typeof page[match[1]], 'function', match[1]);

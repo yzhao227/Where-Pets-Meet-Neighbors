@@ -1,6 +1,14 @@
 <view class="messages-navbar" style="padding-top:{{statusBarHeight}}px;"><view class="messages-navbar-title" style="height:{{navigationHeight}}px;">消息</view></view>
 <view class="page messages-page">
-  <button wx:if="{{!searchOpen}}" class="message-search-entry" bindtap="openSearch" disabled="{{busy}}" hover-class="message-pressed" aria-label="搜索通知、留言和群聊"><view class="message-search-icon" aria-hidden="true"></view><text>搜索通知、留言和群聊</text></button>
+  <view wx:if="{{menuOpen}}" class="message-menu-mask" bindtap="closeMenu" catchtouchmove="stopTouch" aria-label="收起新增菜单"></view>
+  <view wx:if="{{!searchOpen}}" class="messages-topbar {{menuOpen ? 'menu-open' : ''}}">
+    <button class="message-tool" bindtap="openSearch" disabled="{{busy}}" hover-class="message-pressed" aria-label="搜索通知、留言和群聊"><view class="message-search-icon" aria-hidden="true"></view></button>
+    <button class="message-tool {{menuOpen ? 'active' : ''}}" bindtap="toggleMenu" disabled="{{busy}}" hover-class="message-pressed" aria-label="{{menuOpen ? '关闭新增菜单' : '新增聊天或联系好友'}}" aria-expanded="{{menuOpen}}"><view class="message-plus-icon {{menuOpen ? 'is-open' : ''}}" aria-hidden="true"></view></button>
+    <view wx:if="{{menuOpen}}" class="message-menu">
+      <button class="message-menu-item" bindtap="openFriends" disabled="{{busy}}" hover-class="message-pressed"><view class="menu-icon menu-friend-icon" aria-hidden="true"><view></view></view><text>好友 · 私聊</text></button>
+      <button class="message-menu-item" bindtap="createGroup" disabled="{{busy}}" hover-class="message-pressed"><view class="menu-icon menu-group-icon" aria-hidden="true"><view></view></view><text>发起群聊</text></button>
+    </view>
+  </view>
   <view wx:else class="message-searchbar">
     <view class="message-search-field">
       <view class="message-search-icon" aria-hidden="true"></view>
@@ -10,7 +18,6 @@
     </view>
     <button class="message-search-cancel" bindtap="cancelSearch" disabled="{{busy}}">取消</button>
   </view>
-  <view class="message-social-actions"><button bindtap="openFriends" disabled="{{busy}}" hover-class="message-pressed">好友 · 私聊</button><button bindtap="createGroup" disabled="{{busy}}" hover-class="message-pressed">＋ 发起群聊</button></view>
   <view wx:if="{{query}}" class="message-search-summary">“{{query}}”的搜索结果</view>
   <view wx:if="{{loading}}" class="message-loading">正在读取消息…</view>
   <view wx:elif="{{error}}" class="error-box"><view>{{error}}</view><button class="btn btn-secondary" bindtap="refresh">重新加载</button></view>

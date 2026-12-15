@@ -199,7 +199,11 @@ test('photo and poster cards, announcements and detail galleries retain their co
     assert.ok(cardMarkup, className);
     assert.match(cardMarkup, /mode="\{\{item\.photoMode\}\}"[^>]+binderror="photoFailed"/, className);
     assert.match(cardMarkup, /class="event-photo-label">\{\{item\.photoLabel\}\}/, className);
-    assert.match(cardMarkup, /wx:else class="date-stamp/, className);
+    if (className === 'announcement-card') assert.match(cardMarkup, /wx:else class="date-stamp/, className);
+    else {
+      assert.match(cardMarkup, /wx:if="\{\{item\.photoUrl\}\}" class="event-visual"/);
+      assert.doesNotMatch(cardMarkup, /ticket-art|date-stamp/, 'missing event photos leave readable text, not a fabricated scene');
+    }
   }
   const detailMarkup = fs.readFileSync(path.resolve(__dirname, '../miniprogram/pages/local-detail/index.wxml'), 'utf8');
   assert.match(detailMarkup, /mode="\{\{photo\.kind === 'poster' \? 'aspectFit' : 'aspectFill'\}\}"[^>]+binderror="photoFailed"/);

@@ -72,6 +72,42 @@ test('old collection links remain readable without exposing or changing joined s
   assert.equal(detail.onShareAppMessage().path, '/pages/circle/index?id=' + encodeURIComponent(source.id));
 });
 
+test('guide and shared links load every topic with WeChat encoded route options', async t => {
+  const { pageAt, effects } = fixture(t);
+  preferences.save(global.wx, ['reptile']);
+  const square = pageAt('circle-square'); square.onLoad();
+  for (const name of topics) {
+    square.openTopic(tap(name));
+    // WeChat passes the encoded query value to onLoad; URLSearchParams would
+    // silently decode it here and conceal a navigation-to-detail regression.
+    const encoded = effects.navigations.at(-1).split('?topic=')[1];
+    const detail = pageAt('circle'); await detail.onLoad({ topic: encoded });
+    assert.equal(detail.data.error, '', name);
+    assert.equal(detail.data.circle.name, name);
+    assert.equal(effects.calls.at(-1).payload.topic, name);
+    assert.deepEqual(effects.calls.at(-1).payload.excludedAnimalTypes, ['reptile']);
+    assert.ok(detail.data.posts.every(item => item.topics.includes(name)));
+    const shared = pageAt('circle');
+    await shared.onLoad({ topic: detail.onShareAppMessage().path.split('?topic=')[1] });
+    assert.equal(shared.data.error, '', 'shared ' + name);
+    assert.equal(shared.data.circle.name, name);
+  }
+});
+
+test('encoded legacy topic aliases work and malformed route values stay invalid', async t => {
+  const { pageAt, effects } = fixture(t);
+  const legacy = pageAt('circle');
+  await legacy.onLoad({ topic: encodeURIComponent('新手养宠') });
+  assert.equal(legacy.data.error, '');
+  assert.equal(legacy.data.circle.name, '健康护理');
+  const before = effects.calls.length;
+  for (const topic of ['%E5%ZZ', encodeURIComponent('未知主题'), encodeURIComponent(encodeURIComponent('健康护理')), '', undefined]) {
+    const invalid = pageAt('circle'); await invalid.onLoad({ topic });
+    assert.match(invalid.data.error, /暂未找到/);
+  }
+  assert.equal(effects.calls.length, before, 'invalid links must never request an unfiltered feed');
+});
+
 test('content cards distinguish the supplied source from author contributions', async t => {
   const { pageAt, control } = fixture(t);
   control.call = async () => ({ items: [

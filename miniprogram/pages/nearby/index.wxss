@@ -70,12 +70,41 @@
 .place-scene-icon{width:98rpx;height:98rpx;transform:rotate(7deg);opacity:.85;}
 .place-scene-label{position:relative;max-width:100%;font-size:21rpx;font-weight:500;line-height:1.65;text-align:center;color:#858D76;}
 .place-scene-dot{position:absolute;right:17%;top:24%;width:9rpx;height:9rpx;border-radius:50%;background:currentColor;opacity:.4;}
-/* Event listings use a poster-sized scene or an honest date ticket. */
-.external-card{border-radius:21rpx;}.event-card-main{display:flex;gap:20rpx;align-items:flex-start;}.event-visual{position:relative;flex:0 0 184rpx;width:184rpx;height:248rpx;border-radius:14rpx;overflow:hidden;background:#F4EEE5;}.event-photo{display:block;width:100%;height:100%;}.event-photo-label{position:absolute;left:10rpx;bottom:10rpx;font-size:18rpx;line-height:1.4;padding:4rpx 9rpx;border-radius:6rpx;color:#FFFFFF;background:rgba(43,47,40,.45);}
-.date-stamp{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:0 0 124rpx;width:124rpx;min-height:157rpx;padding:12rpx 5rpx;border:1rpx solid #E9E4DB;border-radius:14rpx;background:#F5F2EB;color:#9F735B;line-height:1.25;}.event-visual .date-stamp{position:relative;width:100%;height:100%;min-height:0;padding:29rpx 8rpx 15rpx;border:1rpx solid #E9D8C8;background:#F6EEE2;color:#A3694C;}.event-visual .date-stamp::before,.event-visual .date-stamp::after{content:"";position:absolute;top:72%;width:16rpx;height:16rpx;border-radius:50%;background:#FFFFFF;}.event-visual .date-stamp::before{left:-9rpx;}.event-visual .date-stamp::after{right:-9rpx;}.ticket-kind{position:absolute;top:13rpx;left:0;right:0;text-align:center;font-size:18rpx;letter-spacing:3rpx;opacity:.65;}.stamp-month{font-size:23rpx;font-weight:550;margin-top:7rpx;}.stamp-day{font-size:68rpx;font-weight:650;letter-spacing:-3rpx;line-height:1.05;margin:7rpx 0 4rpx;}.ticket-date-line{width:75%;border-top:1rpx dashed #DDC8B3;margin:14rpx 0 12rpx;}.stamp-year{font-size:18rpx;opacity:.72;}
-.event-card-info{min-width:0;flex:1;}.event-status-row{display:flex;align-items:center;justify-content:space-between;gap:10rpx;margin-bottom:9rpx;}.external-status{font-size:20rpx;color:#AF6048;background:#FBEFE8;border-radius:6rpx;padding:3rpx 7rpx;line-height:1.4;white-space:nowrap;}.external-status.ended{color:#898C82;background:#F0F0E9;}.event-district{font-size:21rpx;color:#8A8F82;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}.external-card .local-card-title{font-size:29rpx;font-weight:650;line-height:1.48;letter-spacing:-.3rpx;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}.external-date{font-size:22rpx;line-height:1.6;color:#70796A;margin-top:12rpx;}.external-venue{font-size:22rpx;line-height:1.6;color:#8A9083;margin-top:5rpx;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}.event-tags{display:flex;align-items:center;flex-wrap:wrap;gap:7rpx;margin-top:10rpx;}.external-card .play-label{font-size:20rpx;padding:3rpx 8rpx;}.external-card .distance-label{font-size:20rpx;}.external-card .pet-play-unknown{font-size:21rpx;margin-top:8rpx;}
-.event-pet-rule{display:flex;align-items:flex-start;gap:10rpx;padding:12rpx 14rpx;margin-top:17rpx;border-radius:10rpx;background:#F6F6F0;font-size:22rpx;line-height:1.65;color:#7B846E;}.pet-rule-dot{width:5rpx;height:5rpx;border:1.4rpx solid #98A087;border-radius:50%;flex-shrink:0;margin-top:12rpx;}.event-card-bottom{display:flex;align-items:center;justify-content:space-between;gap:15rpx;border-top:1rpx solid #F0EDE7;margin-top:15rpx;padding-top:14rpx;}.external-ticket{font-size:24rpx;font-weight:550;color:#B35B42;line-height:1.6;min-width:0;}.event-view-link{display:flex;align-items:center;gap:8rpx;white-space:nowrap;flex-shrink:0;font-size:21rpx;color:#929486;}.event-view-link>text{font-size:30rpx;line-height:1;color:#AAAD9D;}
-.past-card .date-stamp,.notice-stamp{background:#F3F3EC;border-color:#E4E6DA;color:#889079;}.past-card .external-ticket{color:#888D80;}.past-card .ticket-date-line{border-color:#D8DDCD;}.history-note{font-size:23rpx;color:#858579;line-height:1.7;margin:0 0 18rpx;}.announcements-section{margin-top:30rpx;}.section-heading{display:flex;align-items:center;justify-content:space-between;font-size:29rpx;font-weight:650;margin:0 2rpx 16rpx;}.section-heading>text{font-size:22rpx;font-weight:400;color:#8A8C82;}.announcement-card{background:#FCFBF8;border-style:dashed;}.announcement-card .local-card-title{font-size:28rpx;}.announcement-card .external-ticket{font-size:22rpx;font-weight:400;color:#939381;}.notice-stamp{border-style:dashed;}.stamp-notice{font-size:35rpx;font-weight:650;margin:8rpx 0;}.notice-caption{font-size:22rpx;color:#909184;margin-top:10rpx;line-height:1.6;}.nearby-page button.admin-link{font-size:23rpx;min-height:66rpx;padding:17rpx 10rpx;margin-top:10rpx;color:#9D8276;}
+/* With no verified image, give the event itself the full width. */
+.external-card{border-radius:20rpx;padding:26rpx 28rpx;margin-bottom:20rpx;box-shadow:none;}
+.event-card-main{display:flex;gap:22rpx;align-items:flex-start;}
+.event-card-info{min-width:0;flex:1;}
+.event-status-row{display:flex;align-items:center;justify-content:space-between;gap:14rpx;margin-bottom:14rpx;}
+.external-status{font-size:22rpx;font-weight:500;color:#576D57;line-height:1.5;}
+.external-status::before{content:"";display:inline-block;width:8rpx;height:8rpx;margin-right:10rpx;vertical-align:middle;border-radius:50%;background:#789378;}
+.external-status.ended{color:#747975;}.external-status.ended::before{background:#9B9F9A;}
+.event-district{font-size:22rpx;color:#767C78;}
+.external-card .local-card-title{font-size:33rpx;font-weight:650;line-height:1.5;letter-spacing:0;color:#28322D;}
+.event-summary{font-size:24rpx;line-height:1.7;color:#727973;margin-top:10rpx;}
+.event-visual{position:relative;flex:0 0 160rpx;width:160rpx;height:180rpx;border-radius:12rpx;overflow:hidden;background:#F1F2EE;}
+.event-photo{display:block;width:100%;height:100%;}
+.event-photo-label{position:absolute;left:8rpx;bottom:8rpx;font-size:18rpx;line-height:1.4;padding:3rpx 7rpx;border-radius:4rpx;color:#FFFFFF;background:rgba(35,43,37,.65);}
+.event-facts{margin-top:20rpx;}
+.event-fact{display:flex;align-items:baseline;gap:16rpx;margin-top:7rpx;font-size:24rpx;line-height:1.65;color:#505D54;}
+.event-fact>text:last-child{min-width:0;flex:1;word-break:break-word;}
+.event-fact-label{flex-shrink:0;color:#858B85;font-size:22rpx;}
+.event-pet-rule{margin-top:15rpx;font-size:23rpx;line-height:1.65;color:#687660;}
+.event-card-bottom{display:flex;align-items:center;justify-content:space-between;gap:18rpx;border-top:1rpx solid #EEEFEA;margin-top:19rpx;padding-top:17rpx;}
+.external-ticket{font-size:24rpx;font-weight:550;color:#9B553D;line-height:1.6;min-width:0;}
+.event-view-link{display:flex;align-items:center;gap:10rpx;white-space:nowrap;flex-shrink:0;font-size:23rpx;color:#788078;}
+.event-view-link>text{font-size:30rpx;line-height:1;color:#899187;}
+.past-card .external-ticket{color:#737B72;}
+.history-note{font-size:23rpx;color:#777E74;line-height:1.7;margin:0 0 18rpx;}
+.announcements-section{margin-top:30rpx;}
+.section-heading{display:flex;align-items:center;justify-content:space-between;font-size:29rpx;font-weight:650;margin:0 2rpx 16rpx;}
+.section-heading>text{font-size:22rpx;font-weight:400;color:#7D847C;}
+.announcement-card{background:#F5F6F1;border-style:solid;}
+.announcement-card .local-card-title{font-size:28rpx;}
+.announcement-card .external-ticket{font-size:22rpx;font-weight:400;color:#737B70;}
+.date-stamp{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:0 0 104rpx;width:104rpx;min-height:136rpx;padding:12rpx 5rpx;border:1rpx solid #DFE5D9;border-radius:10rpx;background:#EDF1E8;color:#63745C;line-height:1.4;}
+.stamp-month{font-size:22rpx;}.stamp-year{font-size:19rpx;}.stamp-notice{font-size:32rpx;font-weight:600;margin:7rpx 0;}
+.external-venue,.notice-caption{font-size:23rpx;color:#727C6C;margin-top:10rpx;line-height:1.65;}
+.nearby-page button.admin-link{font-size:23rpx;min-height:66rpx;padding:17rpx 10rpx;margin-top:10rpx;color:#9D8276;}
 .local-empty{background:#FFFFFF;border:1rpx solid #EAE6E1;border-radius:24rpx;padding:48rpx 28rpx;text-align:center;}.local-empty-title{font-size:30rpx;font-weight:650;color:#424D3D;}.local-empty-copy{font-size:25rpx;line-height:1.8;color:#818A77;margin:13rpx auto 0;max-width:510rpx;}
 .nearby-page button.empty-action{display:inline-flex;align-items:center;justify-content:center;min-height:80rpx;padding:17rpx 32rpx;background:#C35C46;color:#FFFFFF;border-radius:17rpx;font-size:26rpx;font-weight:600;line-height:1.5;margin:28rpx auto 0;}
 .local-footnote{font-size:22rpx;color:#8B9081;text-align:center;line-height:1.8;padding:12rpx 5rpx 0;}
@@ -132,21 +161,6 @@
 .discovery-all>text{font-size:30rpx;color:#A66B54;}
 .nearby-page button.browse-more-places{width:100%;display:flex;align-items:center;justify-content:center;gap:17rpx;min-height:84rpx;margin:4rpx 0 30rpx;border:1rpx solid #E6E8DD;border-radius:18rpx;background:#F1F3EB;color:#687B5E;font-size:25rpx;line-height:1.5;}
 .browse-more-places>text{font-size:29rpx;}
-.external-card{border-radius:24rpx;box-shadow:0 5rpx 18rpx rgba(54,60,42,.025);}
-.date-stamp{background:linear-gradient(150deg,#F6E3D2,#EBC6AF);border-color:#E9CDBA;color:#9D5A3E;}
-.ticket-kind{letter-spacing:3rpx;}
-.event-pet-rule{background:#F1F4EC;color:#708268;border-radius:12rpx;padding:12rpx 14rpx;}
-.announcement-card{border-style:solid;background:#F4F4EE;box-shadow:none;}
-.event-visual .date-stamp{padding-top:23rpx;background:linear-gradient(155deg,#F7E8D9,#EDD6BF);}
-.event-visual .ticket-cruise{background:linear-gradient(155deg,#E8F0EB,#DCE9E1);border-color:#D6E3D8;color:#5A7666;}
-.event-visual .ticket-sport{background:linear-gradient(155deg,#F2EDDF,#E4E7D4);border-color:#E0E2CE;color:#738064;}
-.event-visual .stamp-month{font-size:21rpx;margin-top:9rpx;}
-.event-visual .stamp-day{font-size:58rpx;line-height:1;margin:4rpx 0 0;}
-.ticket-art{width:142rpx;height:71rpx;flex-shrink:0;display:block;margin:0 auto;}
-.event-visual .ticket-date-line{margin:1rpx 0 8rpx;}
-.event-visual .ticket-kind{top:10rpx;font-size:17rpx;}
-.event-visual .stamp-year{font-size:16rpx;}
-
 /* Route cards keep the visit order, stay estimates and pet scope together. */
 .routes-page .nearby-header{padding-bottom:16rpx;}
 .routes-page button.nearby-tab{min-height:44px;}
