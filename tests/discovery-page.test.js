@@ -329,7 +329,7 @@ test('each column prioritizes its first two covers and later images remain lazy 
   const beforeTopicEntry = columnPositions(page), calls = effects.calls.length;
   page.selectFeed(event({ id: 'circles' }));
   await settle(page);
-  assert.equal(effects.navigations.at(-1), '/pages/circle-square/index');
+  assert.equal(effects.navigations.length, 0);
   assert.equal(effects.calls.length, calls, 'opening the topic guide does not replace the loaded feed');
   assert.equal(page.data.postColumns.length, 2);
   assert.deepEqual(columnPositions(page), beforeTopicEntry);
@@ -348,10 +348,10 @@ test('the topic entry preserves feed filters and loaded cards while retired circ
   const expectedFilters = { feed: 'following', query: '饮水', searchInput: '饮水', topic: '健康护理', animalType: 'cat', excludedAnimalTypes: ['reptile'] };
   const cards = structuredClone(page.data.postColumns), calls = effects.calls.length;
   const savedPreferences = structuredClone(stored.get(preferences.KEY));
-  assert.equal(page.data.feeds.find(item => item.id === 'circles').name, '主题');
+  assert.equal(page.data.feeds.some(item => item.id === 'circles'), false);
   assert.equal(typeof page.selectCircle, 'undefined');
   await page.selectFeed(event({ id: 'circles' }));
-  assert.deepEqual(effects.navigations, ['/pages/circle-square/index']);
+  assert.deepEqual(effects.navigations, []);
   assert.equal(effects.calls.length, calls);
   for (const [key, value] of Object.entries(expectedFilters)) assert.deepEqual(page.data[key], value, key);
   assert.deepEqual(page.data.postColumns, cards);
@@ -921,4 +921,56 @@ test('real API visibility changes refresh public content while memberships do no
   await api.call('deletePost', { id: created.post.id });
   await page.onShow();
   assert.ok(page.data.posts.every(item => item.id !== created.post.id));
+});
+
+test('activity calendar lives alongside discovery feeds and opens existing event details', async t => {
+  const record = { id: 'calendar-fixture', type: 'event', active: true, title: '仅内存测试活动', city: '上海', district: '徐汇', venue: '测试场馆',
+    startsAt: new Date(Date.now() + 86400000).toISOString(), endsAt: new Date(Date.now() + 172800000).toISOString(),
+    dateLabel: '测试日期', petPolicy: { status: 'unknown', text: '待确认' } };
+  const { effects } = fixture(t, async action => action === 'listPlaces' ? { items: [record] } : { items: [post('kept-feed')] });
+  const page = await mount(t);
+  assert.deepEqual(page.data.feeds.map(item => item.name), ['发现', '关注', '活动', '交友']);
+  const before = structuredClone(page.data.posts);
+  await page.selectFeed(event({ id: 'activities' }));
+  assert.equal(page.data.feed, 'activities');
+  assert.deepEqual(page.data.calendar.externalItems.map(item => item.id), ['calendar-fixture']);
+  page.calendarOpenLocal(event({ id: record.id }));
+  assert.equal(effects.navigations.at(-1), '/pages/local-detail/index?id=calendar-fixture');
+  page.calendarSelectPeriod(event({ id: 'past' }));
+  assert.equal(page.data.calendar.period, 'past');
+  await page.selectFeed(event({ id: 'discover' }));
+  assert.deepEqual(page.data.posts, before);
+  await page.selectFeed(event({ id: 'activities' }));
+  assert.equal(page.data.calendar.period, 'past', 'calendar controls survive returning from other feeds');
+  assert.equal(page.data.query, '', 'calendar query must not overwrite the post query');
+});
+
+test('calendar refresh and delayed completion do not replace the feed or write after unload', async t => {
+  const pending = deferred();
+  const { effects } = fixture(t, async action => action === 'listPlaces' ? pending.promise : { items: [post('kept-feed')], nextCursor: 'page-2' });
+  const page = await mount(t);
+  const entering = page.selectFeed(event({ id: 'activities' }));
+  assert.equal(page.data.feed, 'activities');
+  const postCalls = () => effects.calls.filter(item => item.action === 'listPosts').length;
+  const count = postCalls();
+  page.onReachBottom();
+  assert.equal(postCalls(), count, 'calendar scrolling does not paginate hidden posts');
+  await page.selectFeed(event({ id: 'following' }));
+  assert.equal(page.data.feed, 'following');
+  page.onUnload();
+  pending.resolve({ items: [] }); await entering;
+  assert.equal(page.data.feed, 'following');
+  assert.equal(page.writesAfterUnload, 0);
+});
+
+test('Home embeds pet friendship independently, cancels hidden work and exposes no extra bottom tab', async t => {
+  const {effects}=fixture(t,async action=>{if(action==='listPosts')return {items:[],nextCursor:null};throw Error(action);});
+  const page=await mount(t);await page.selectFeed(event({id:'friends'}));
+  assert.equal(page.data.feed,'friends');assert.equal(page.data.friendship.loading,false);assert.equal(page.data.friendship.pets.length,0);
+  require('../miniprogram/pages/_shared').verificationLeft();
+  await page.friendshipEditPet();assert.equal(effects.navigations.at(-1),'/pages/register/index?from=action');
+  require('../miniprogram/pages/_shared').verificationLeft();
+  const child=page._friendship,epoch=child._epoch;await page.selectFeed(event({id:'following'}));assert.equal(child._hidden,true);assert.ok(child._epoch>epoch);
+  const count=effects.navigations.length;page.friendshipEditPet();assert.equal(effects.navigations.length,count,'hidden friendship handlers are inert');
+  await page.selectFeed(event({id:'friends'}));assert.equal(page._friendship,child);assert.equal(child._hidden,false);page.onUnload();assert.equal(child._closed,true);
 });

@@ -40,6 +40,7 @@ function instantiate(name) {
   global.Page = value => { definition = value; };
   const source = require.resolve('../miniprogram/pages/' + name + '/index');
   delete require.cache[source];
+  if (name === 'nearby') delete require.cache[require.resolve('../miniprogram/nearby/controller')];
   require(source);
   assert.ok(definition, name + ' registers a page');
   const page = Object.assign({}, definition, { data: structuredClone(definition.data), _closed: false, writesAfterUnload: 0, setData(values) { if (this._closed) this.writesAfterUnload += 1; Object.assign(this.data, values); } });

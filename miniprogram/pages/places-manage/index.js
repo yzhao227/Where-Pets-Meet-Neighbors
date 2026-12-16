@@ -5,7 +5,7 @@ function emptyForm() { return { id: '', title: '', address: '', city: '上海', 
 function formFor(place) { return { id: place.id, title: place.title || '', address: place.address || '', city: place.city || '上海', area: place.area || '', description: place.description || place.summary || '', officialUrl: place.officialUrl || (place.sources || []).find(source => source.url)?.url || '', petPolicyText: place.petPolicy && place.petPolicy.text || '', policyIndex: Math.max(0, policyChoices.findIndex(item => item.id === (place.petPolicy && place.petPolicy.status))), latitude: place.point ? String(place.point.latitude) : '', longitude: place.point ? String(place.point.longitude) : '', pointConfirmed: !!place.point, active: place.active !== false }; }
 s.register({
   data: { loading: true, error: '', isAdmin: false, items: [], corrections: [], correctionCursor: null, correctionsBusy: false, correctionsError: '', form: null, policyChoices, query: '', busy: false, resolution: '', selectedCorrection: '', published: '' },
-  onLoad(options) { this.requestedId = options.id; return this.refresh(); },
+  onLoad(options = {}) { this.requestedId = options.id; return this.refresh().then(() => { if (!this._closed && !this.data.error && this.data.isAdmin && options.create === '1') this.create(); }); },
   refresh() {
     this._correctionRequest = (this._correctionRequest || 0) + 1;
     s.safe(this, { correctionsBusy: false, correctionsError: '' });

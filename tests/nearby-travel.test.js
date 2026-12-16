@@ -180,14 +180,15 @@ test('guide and contribution navigation require a live, idle page and resolve to
   assert.equal(state.routes.length, count + 1);
 });
 
-test('the travel surface binds all three catalogue tabs, complete route cards and the guarded recommendation entry', () => {
+test('the archived travel surface retains catalogue browsing while publishing moves to the central tab', () => {
   const markup = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/nearby/index.wxml'), 'utf8');
   const tabs = Array.from(markup.matchAll(/<button\b[^>]*data-id="([^"]+)"[^>]*bindtap="selectTab"[^>]*>/g), match => match[1]);
   assert.deepEqual(tabs, ['places', 'activities', 'guides']);
   assert.match(markup, /wx:for="\{\{displayGuides\}\}"/);
   assert.match(markup, /bindtap="openGuide"/);
   assert.match(markup, /guide\.stops/);
-  assert.match(markup, /<button\b[^>]*wx:if="\{\{!personalMode\}\}"[^>]*bindtap="contribute"/);
-  assert.match(markup, /推荐好去处/);
+  assert.doesNotMatch(markup, /bindtap="contribute"/);
+  const publish = fs.readFileSync(path.join(__dirname, '../miniprogram/data/publish-choices.js'), 'utf8');
+  assert.doesNotMatch(publish, /social\/pages\/contribute\/index/);
   assert.doesNotMatch(markup, /bindtap="(?:openNeighbor|followNeighbor|openEvent|loadMoreNeighbors)"|附近宠友|邻居小聚|创建群聊|加好友/);
 });

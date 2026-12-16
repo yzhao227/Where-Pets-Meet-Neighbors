@@ -296,7 +296,12 @@ test('policies are readable with real configured contact information and missing
   const { boot, effects, calls } = setup();
   const page = await mount('policy', { type: 'privacy' });
   assert.equal(page.data.version, version);
-  assert.equal(page.data.sections.length, 7);
+  assert.equal(page.data.sections.length, 9);
+  assert.ok(page.data.sections.some(section => section.title === '宠物交友' && section.text.includes('默认关闭')));
+  const marketPrivacy = page.data.sections.find(section => section.title === '爱心岛');
+  assert.ok(marketPrivacy);
+  assert.match(marketPrivacy.text, /申请说明仅相关双方及必要处理人员可见/);
+  assert.match(marketPrivacy.text, /领养约定、交接记录和回访照片仅限相关双方及认领问题的审核人员/);
   assert.match(page.data.sections[1].text, /不持久保存完整号码/);
   assert.match(page.data.sections[2].text, /生活片区始终不公开/);
   assert.ok(page.data.sections.some(section => /附近位置与参照地点/.test(section.title) && /不写入个人资料或云端/.test(section.text)));

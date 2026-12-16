@@ -22,8 +22,8 @@ function runtime() {
   const backBinding = source.split('\n').find(line => line.includes("document.getElementById('native-back').onclick="));
   assert.ok(resultStart >= 0 && adapterStart > resultStart && navigationStart > adapterStart && navigationEnd > navigationStart && backBinding);
   const effects = { lifecycle: [], renders: [], history: [], outbound: [], failures: [], storageCalls: [] };
-  const routeNames = ['community', 'nearby', 'messages', 'me', 'local-detail', 'places', 'places-manage', 'event', 'web', 'post', 'compose', 'profile'];
-  const tabRoutes = routeNames.slice(0, 4).map(name => 'pages/' + name + '/index');
+  const routeNames = ['community', 'nearby', 'market', 'messages', 'me', 'local-detail', 'places', 'places-manage', 'event', 'web', 'post', 'compose', 'profile'];
+  const tabRoutes = require('../miniprogram/app.json').tabBar.list.map(item => item.pagePath);
   const pages = {}, definitions = {};
   for (const name of routeNames) {
     const route = 'pages/' + name + '/index';
@@ -31,6 +31,11 @@ function runtime() {
     definitions[route] = { data: { draft: 'Only an in-memory fixture', contentHeight: 5000, loading: false },
       onLoad() { effects.lifecycle.push([route, 'load']); }, onReady() { effects.lifecycle.push([route, 'ready']); }, onShow() { effects.lifecycle.push([route, 'show']); },
       onHide() { effects.lifecycle.push([route, 'hide']); }, onUnload() { effects.lifecycle.push([route, 'unload']); } };
+  }
+  for (const name of ['compose','detail','mine','manage']) {
+    const route='market/pages/'+name+'/index';
+    pages[route]={template:'fixture',style:'',config:{navigationBarTitleText:'集市'}};
+    definitions[route]={data:{contentHeight:5000,loading:false}};
   }
   const elements = {
     'native-back': { hidden: true, onclick: null }, 'native-title': { textContent: '' },
@@ -57,15 +62,15 @@ function runtime() {
   };
   vm.createContext(context);
   const resultCode = source.slice(resultStart, source.indexOf('  function toast(', resultStart));
-  vm.runInContext('let stack=[],current=null,renderQueued=false,pointerRenderHeld=false;\n' + resultCode + source.slice(adapterStart, navigationStart) + source.slice(navigationStart, navigationEnd) +
+  vm.runInContext('let stack=[],current=null,renderQueued=false,pointerRenderHeld=false,composingInput=null;\n' + resultCode + source.slice(adapterStart, navigationStart) + source.slice(navigationStart, navigationEnd) +
     source.slice(schedulerStart, schedulerEnd) + source.slice(renderStart, renderEnd).replace('function render()', 'function renderFrame()') + '\n' + backBinding +
     '\nglobalThis.testApi={navigate,get current(){return current;},get stack(){return stack.slice();}};', context);
   return { api: context.testApi, wx: window.wx, window, elements, effects, definitions, pageRoot };
 }
 
-test('a detail reloaded after a same-tab article jump still has a back button and exits to nearby', async () => {
+test('a detail reloaded after a same-tab article jump still has a back button and exits to discovery', async () => {
   const first = runtime();
-  await first.api.navigate('/pages/nearby/index');
+  await first.api.navigate('/pages/market/index');
   await first.api.navigate('/pages/local-detail/index?guideId=fixture-route');
   const returnHash = first.window.location.hash;
   await first.wx.__openExternal({ url: 'https://example.invalid/public-article' });
@@ -75,23 +80,23 @@ test('a detail reloaded after a same-tab article jump still has a back button an
   assert.equal(returned.api.stack.length, 1);
   assert.equal(returned.elements['native-back'].hidden, false);
   await returned.elements['native-back'].onclick();
-  assert.equal(returned.api.current.route, 'pages/nearby/index');
+  assert.equal(returned.api.current.route, 'pages/community/index');
   assert.equal(returned.api.stack.length, 1);
   assert.equal(returned.elements['native-back'].hidden, true);
-  assert.equal(returned.window.location.hash, '#/pages/nearby/index');
+  assert.equal(returned.window.location.hash, '#/pages/community/index');
   assert.deepEqual(returned.effects.storageCalls, []);
   assert.ok(returned.effects.history.every(entry => Object.keys(entry.value).length === 0), 'history entries carry no stored page stack or user data');
   assert.deepEqual(returned.effects.failures, []);
 });
 
-test('fresh nearby detail, saved-place, event and source routes fall back to nearby while other details fall back to discovery', async () => {
+test('fresh nearby detail, saved-place, event and source routes fall back to discovery', async () => {
   for (const name of ['local-detail', 'places', 'places-manage', 'event', 'web', 'post', 'compose', 'profile']) {
     const f = runtime();
     const route = 'pages/' + name + '/index';
     await f.api.navigate('/' + route + '?id=fixture-record');
     assert.equal(f.elements['native-back'].hidden, false, name);
     await f.elements['native-back'].onclick();
-    const target = ['post', 'compose', 'profile'].includes(name) ? 'pages/community/index' : 'pages/nearby/index';
+    const target = 'pages/community/index';
     assert.equal(f.api.current.route, target, name);
     assert.equal(f.api.stack.length, 1);
     assert.equal(f.elements['native-back'].hidden, true);
@@ -118,13 +123,13 @@ test('a real preview page stack returns to its previous page with in-memory stat
   assert.equal(f.api.current.route, 'pages/community/index', 'normal history wins even when the detail would otherwise fall back to nearby');
   assert.equal(f.elements['native-back'].hidden, true);
   assert.equal(f.api.stack.length, 1);
-  assert.equal(f.effects.lifecycle.some(([route]) => route === 'pages/nearby/index'), false);
+  assert.equal(f.effects.lifecycle.some(([route]) => route === 'pages/market/index'), false);
   assert.deepEqual(f.effects.storageCalls, []);
 });
 
 test('native-back remains hidden on every main tab even after navigating from a detail', async () => {
   const f = runtime();
-  for (const name of ['community', 'nearby', 'messages', 'me']) {
+  for (const name of ['community', 'market', 'messages', 'me']) {
     await f.api.navigate('/pages/post/index?id=fixture-post');
     assert.equal(f.elements['native-back'].hidden, false);
     await f.wx.switchTab({ url: '/pages/' + name + '/index' });
@@ -145,7 +150,7 @@ test('first render delivers onReady after load and show, without firing it again
   ]);
   await f.api.navigate('/pages/post/index?id=fixture');
   await f.elements['native-back'].onclick();
-  await f.api.navigate('/pages/nearby/index');
+  await f.api.navigate('/pages/market/index');
   await f.api.navigate('/pages/community/index');
   assert.equal(f.api.current, community);
   assert.equal(f.effects.lifecycle.filter(([route, phase]) => route === 'pages/community/index' && phase === 'ready').length, 1);
@@ -156,12 +161,12 @@ test('first render delivers onReady after load and show, without firing it again
 test('a first-render onReady callback is cancelled if the detail was already unloaded', async () => {
   const f = runtime();
   f.definitions['pages/post/index'].onShow = function () {
-    f.wx.switchTab({ url: '/pages/nearby/index' });
+    f.wx.switchTab({ url: '/pages/market/index' });
   };
   await f.api.navigate('/pages/post/index?id=fixture');
-  assert.equal(f.api.current.route, 'pages/nearby/index');
+  assert.equal(f.api.current.route, 'pages/market/index');
   assert.equal(f.effects.lifecycle.some(([route, phase]) => route === 'pages/post/index' && phase === 'ready'), false);
-  assert.equal(f.effects.lifecycle.filter(([route, phase]) => route === 'pages/nearby/index' && phase === 'ready').length, 1);
+  assert.equal(f.effects.lifecycle.filter(([route, phase]) => route === 'pages/market/index' && phase === 'ready').length, 1);
   assert.deepEqual(f.effects.failures, []);
 });
 
@@ -193,7 +198,7 @@ test('main tabs retain independent positions across switching and unrelated asyn
   await f.wx.switchTab({ url: '/pages/community/index' });
   f.pageRoot.scrollTop = 1600;
   const community = f.api.current;
-  await f.wx.switchTab({ url: '/pages/nearby/index' });
+  await f.wx.switchTab({ url: '/pages/market/index' });
   assert.equal(f.pageRoot.scrollTop, 0);
   f.pageRoot.scrollTop = 730;
   await f.wx.switchTab({ url: '/pages/me/index' });
@@ -207,7 +212,7 @@ test('main tabs retain independent positions across switching and unrelated asyn
   community.setData({ draft: 'another update' });
   await Promise.resolve();
   assert.equal(f.pageRoot.scrollTop, 1810, 'same-page renders preserve a new user scroll instead of replaying the old saved offset');
-  await f.wx.switchTab({ url: '/pages/nearby/index' });
+  await f.wx.switchTab({ url: '/pages/market/index' });
   assert.equal(f.pageRoot.scrollTop, 730);
   await f.wx.switchTab({ url: '/pages/community/index' });
   assert.equal(f.pageRoot.scrollTop, 1810);
@@ -238,13 +243,22 @@ test('a loading redraw and a late hidden-page update cannot erase the returned l
 
 test('a synchronous onShow redirect cannot apply the abandoned page offset to its destination', async () => {
   const f = runtime();
-  await f.wx.switchTab({ url: '/pages/nearby/index' });
+  await f.wx.switchTab({ url: '/pages/market/index' });
   f.pageRoot.scrollTop = 870;
   await f.wx.switchTab({ url: '/pages/community/index' });
   f.pageRoot.scrollTop = 1540;
-  f.definitions['pages/post/index'].onShow = function () { f.wx.switchTab({ url: '/pages/nearby/index' }); };
+  f.definitions['pages/post/index'].onShow = function () { f.wx.switchTab({ url: '/pages/market/index' }); };
   await f.api.navigate('/pages/post/index?id=redirect');
-  assert.equal(f.api.current.route, 'pages/nearby/index');
+  assert.equal(f.api.current.route, 'pages/market/index');
   assert.equal(f.pageRoot.scrollTop, 870);
   assert.deepEqual(f.effects.failures, []);
+});
+
+
+test('fresh market subpackage routes return to the market tab without touching stored data', async () => {
+  for(const name of ['compose','detail','mine','manage']) {
+    const f=runtime();await f.api.navigate('/market/pages/'+name+'/index?id=fixture');
+    await f.elements['native-back'].onclick();assert.equal(f.api.current.route,'pages/market/index');
+    assert.equal(f.elements['native-back'].hidden,true);assert.deepEqual(f.effects.storageCalls,[]);
+  }
 });

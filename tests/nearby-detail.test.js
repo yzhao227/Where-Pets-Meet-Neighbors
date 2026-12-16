@@ -83,7 +83,7 @@ function setup(items = records(), options = {}) {
       if (request === '../../config') return config;
       if (request === '../../services/public-links') return links;
       if (request === '../../services/place-engine') return require('../miniprogram/services/place-engine');
-      if (request === '../nearby/presentation') return require('../miniprogram/pages/nearby/presentation');
+      if (request === '../../nearby/presentation') return require('../miniprogram/pages/nearby/presentation');
       throw new Error('Unexpected dependency: ' + request);
     },
     Date: Clock, wx: global.wx
@@ -334,7 +334,7 @@ test('missing and withdrawn records expose a nearby fallback and never share an 
     assert.equal(f.page.data.item, null);
     assert.equal(f.page.onShareAppMessage().path, '/pages/nearby/index');
     f.page.backToNearby();
-    assert.deepEqual(f.effects.navigation, ['/pages/nearby/index']);
+    assert.deepEqual(f.effects.navigation, ['/pages/community/index']);
     f.page.onLoad({ id: 'fixture-show' });
     assert.equal(f.page.onShareAppMessage().path, '/pages/local-detail/index?id=fixture-show');
     f.catalogue.records.splice(1, 1);

@@ -17,7 +17,7 @@ test('the community package restores messages, posting and chat routes without u
   assert.equal(product.personalMode, false);
   assert.equal(new Set(routes).size, routes.length);
   assert.deepEqual(routes.slice().sort(), product.COMMUNITY_PAGES.slice().sort());
-  assert.deepEqual(app.tabBar.list.map(item => item.text), ['发现', '出行', '消息', '我的']);
+  assert.deepEqual(app.tabBar.list.map(item => item.text), ['首页', '爱心岛', '消息', '我的']);
   for (const route of routes) {
     assert.equal(product.allowsNavigation('/' + route + '?id=existing-record'), true, route);
     const excluded = (project.packOptions.ignore || []).some(item => item.type === 'folder'
@@ -75,4 +75,15 @@ test('restoring community routes keeps startup local until an actual cloud confi
   assert.equal(initialized, 0);
   definition.onPageNotFound();
   assert.equal(fallback, '/pages/community/index');
+});
+
+test('retired travel loads as a subpackage while discovery and details share main-package presentation', () => {
+  assert.equal(app.tabBar.list.some(item => item.pagePath === 'pages/nearby/index'), false);
+  assert.equal(app.pages.includes('pages/nearby/index'), false);
+  assert.ok(app.subPackages.some(item => item.root === 'pages/nearby' && item.pages.includes('index')));
+  for (const file of ['pages/community/calendar.js', 'pages/local-detail/index.js']) {
+    const source = fs.readFileSync(path.join(__dirname, '../miniprogram', file), 'utf8');
+    assert.match(source, /require\('\.\.\/\.\.\/nearby\/(controller|presentation)'\)/);
+    assert.doesNotMatch(source, /require\('\.\.\/nearby\//, 'no cross-subpackage require through the old travel page');
+  }
 });

@@ -62,7 +62,7 @@ function createPetService({ repository: repo, now, uid, fail, requireUser, requi
       const fields = pets.validate(payload, now(), fail);
       await moderateText([fields.name, fields.breed].filter(Boolean).join('\n'), ctx.openid);
       const next = await repo.transaction(async tx => {
-        const user = await requireUser(tx, ctx.userId, ctx.lifecycleId), items = pets.list(user);
+        const user = await (payload.id ? requireUser(tx, ctx.userId, ctx.lifecycleId) : requireVerifiedUser(tx, ctx.userId, ctx.lifecycleId)), items = pets.list(user);
         if (payload.id) { locate(user, payload.id); Object.assign(items.find(pet => pet.id === payload.id), fields); }
         else { if (items.length >= pets.MAX_PETS) fail('PET_LIMIT', '每个账号最多登记 ' + pets.MAX_PETS + ' 只宠物'); items.push({ id: 'pet-' + uid(), ...fields, photo: '', createdAt: now() }); }
         const next = { ...user, ...pets.projection(items), updatedAt: now() }; await tx.set('users', ctx.userId, next); return next;

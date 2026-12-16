@@ -58,6 +58,9 @@ test('pet field contract is identical in both deployments and legacy reads do no
 
 test('demo preserves multiple pets, legacy primary projection and independent public consent', async () => {
   const f = demo(); await f.api.call('bootstrap');
+  await rejects(f.api.call('savePet', fields()), 'VERIFICATION_REQUIRED');
+  assert.equal((await f.api.call('listPets')).pets.length, 0);
+  await f.api.call('demoVerifyIdentity', { consent });
   const first = (await f.api.call('savePet', fields())).pets[0];
   const second = (await f.api.call('savePet', { ...fields('离线测试鸟', 'bird'), birthDate: '', ageMonths: 8 })).pets[1];
   assert.deepEqual((await f.api.call('bootstrap')).user.pet, { name: first.name, type: 'cat' });
@@ -80,9 +83,11 @@ test('demo preserves multiple pets, legacy primary projection and independent pu
 });
 
 test('demo pet photos require owned completed dedicated tickets and retain old photo after a failed replacement', async () => {
-  const f = demo(); await f.api.call('bootstrap'); const pet = (await f.api.call('savePet', fields())).pets[0];
-  await rejects(f.api.call('createPetUploadTicket', { petId: pet.id, extension: 'jpg' }), 'VERIFICATION_REQUIRED');
+  const f = demo(); await f.api.call('bootstrap');
+  await rejects(f.api.call('savePet', fields()), 'VERIFICATION_REQUIRED');
+  await rejects(f.api.call('createPetUploadTicket', { petId: 'not-yet-created', extension: 'jpg' }), 'VERIFICATION_REQUIRED');
   await f.api.call('demoVerifyIdentity', { consent });
+  const pet = (await f.api.call('savePet', fields())).pets[0];
   const post = await f.api.call('createUploadTicket', { extension: 'jpg' }); await f.api.call('completeUpload', { ticketId: post.ticketId, fileId: 'wxfile://post-photo.jpg' });
   await rejects(f.api.call('setPetPhoto', { petId: pet.id, ticketId: post.ticketId }), 'FORBIDDEN');
   const ticket = await f.api.call('createPetUploadTicket', { petId: pet.id, extension: 'jpg' });
@@ -213,4 +218,10 @@ test('pet photo retry owns a separate durable queue and never consumes a post dr
   assert.equal((await api.call('listPets')).pets[0].photo, 'wxfile://selected-pet.jpg-saved');
   assert.equal((await resumed.pending()).length, 0); assert.equal(f.removed.includes('wxfile://post-draft.jpg'), false);
   await api.call('deleteAccount'); assert.equal(f.platform.getStorageSync(PHOTO_KEY), '');
+});
+
+test('cloud creation requires existing verification before moderation or persistence',async t=>{
+ const f=await cloud(t);await f.call('unverified-pet-owner','bootstrap');
+ await rejects(f.call('unverified-pet-owner','savePet',fields()),'VERIFICATION_REQUIRED');assert.equal((await f.call('unverified-pet-owner','listPets')).pets.length,0);
+ await f.call('unverified-pet-owner','verifyPhone',{code:'new-owner',consent});assert.equal((await f.call('unverified-pet-owner','savePet',fields())).pets.length,1);
 });

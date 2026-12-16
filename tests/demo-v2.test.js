@@ -236,7 +236,10 @@ async function image(f, name) {
 
 test('isolated v2 fixture exercises fixed topics and all content kinds without seeded social counts', async () => {
   const f = await fixture();
-  assert.deepEqual(TOPICS, ['饮食喂养', '行为观察', '健康护理', '居家布置', '户外出行', '成长记录', '治愈瞬间', '陪伴日常']);
+  assert.deepEqual(TOPICS.slice(0, 8), ['饮食喂养', '行为观察', '健康护理', '居家布置', '户外出行', '成长记录', '治愈瞬间', '陪伴日常']);
+  assert.equal(TOPICS.length, 16);
+  assert.equal(TOPICS.normalizeTopic('新手养宠'), '健康护理');
+  assert.deepEqual(TOPICS.normalize(['领养故事', '宠物摄影', '领养故事']), ['领养故事', '宠物摄影']);
   const boot = await f.api.call('bootstrap');
   assert.equal(boot.user.publicProfile, false);
   assert.equal(boot.stats.bookmarkCount, 0);

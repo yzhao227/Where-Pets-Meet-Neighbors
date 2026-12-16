@@ -65,13 +65,13 @@ function fixture(t, options = {}) {
     locate: async () => { state.locationCalls++; }, chooseReference: async () => { state.locationCalls++; }
   };
   let definition; global.Page = value => { definition = value; };
-  const filename = path.resolve(__dirname, '../../miniprogram/pages/nearby/index.js');
+  const filename = path.resolve(__dirname, '../../miniprogram/nearby/controller.js');
   const localRequire = createRequire(filename);
-  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { wx: global.wx, require(name) {
-    if (name === '../_shared') return shared;
-    if (name === '../../data/nearby-catalogue') return catalogue;
-    if (name === '../../services/nearby-location') return location;
-    if (name === '../../services/places') return { listAll: async payload => {
+  vm.runInNewContext(fs.readFileSync(filename, 'utf8') + '\nrequire("../pages/_shared").register(module.exports);', { module: { exports: {} }, wx: global.wx, require(name) {
+    if (name === '../pages/_shared') return shared;
+    if (name === '../data/nearby-catalogue') return catalogue;
+    if (name === '../services/nearby-location') return location;
+    if (name === '../services/places') return { listAll: async payload => {
       state.calls.push({ action: 'listPlaces', payload: structuredClone(payload) }); return handlers.listPlaces(payload);
     } };
     return localRequire(name);

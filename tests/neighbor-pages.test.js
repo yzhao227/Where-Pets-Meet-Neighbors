@@ -27,8 +27,9 @@ function fixture(t, name) {
   global.wx = platform;
   shared.api.call = async (action, payload = {}) => { effects.calls.push({ action, payload: structuredClone(payload) }); if (!handlers[action]) throw new Error('Unexpected call: ' + action); return handlers[action](payload); };
   let definition; global.Page = value => { definition = value; };
-  const source = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/' + name + '/index.js'), 'utf8');
-  vm.runInNewContext(source, { wx: platform, require(request) {
+  const source = fs.readFileSync(path.join(__dirname, name === 'nearby' ? '../miniprogram/nearby/controller.js' : '../miniprogram/pages/' + name + '/index.js'), 'utf8') + (name === 'nearby' ? '\nrequire("../pages/_shared").register(module.exports);' : '');
+  vm.runInNewContext(source, { module: { exports: {} }, wx: platform, require(request) {
+    if (name === 'nearby') request = request === '../pages/_shared' ? '../_shared' : request.replace(/^\.\.\/(data|services)\//, '../../$1/');
     if (request === '../_shared') return shared;
     if (request === './presentation') return require('../miniprogram/pages/nearby/presentation');
     if (request === './discovery-quality') return require('../miniprogram/pages/nearby/discovery-quality');

@@ -1,3 +1,4 @@
+const marketDomain = require('./market-engine');
 'use strict';
 
 const crypto = require('node:crypto');
@@ -21,7 +22,7 @@ const publicAuthor = user => ({ id: user.id || user._id, nickname: user.nickname
   ...(user.showPet === true && user.pet ? { pet: { name: user.pet.name, type: user.pet.type } } : {}) });
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const countChars = text => Array.from(text).length;
-const TOPICS = ['饮食喂养', '行为观察', '健康护理', '居家布置', '户外出行', '成长记录', '治愈瞬间', '陪伴日常'];
+const TOPICS = ['饮食喂养', '行为观察', '健康护理', '居家布置', '户外出行', '成长记录', '治愈瞬间', '陪伴日常', '幼宠照顾', '老年陪伴', '训练互动', '多宠家庭', '宠物用品', '宠物摄影', '领养故事', '科普答疑'];
 const TOPIC_ALIASES = {
   '宠物治愈时刻': '治愈瞬间', '新手养宠': '健康护理', '一起散步': '户外出行',
   '没养宠也能来': '陪伴日常', '宠物友好去处': '户外出行', '养宠经验': '成长记录'
@@ -129,7 +130,7 @@ function navigationDestination(place) {
 }
 
 function createService({ repository: repo, now = Date.now, randomId = () => crypto.randomBytes(12).toString('hex'),
-  adminOpenids = [], moderateText = async () => {}, storage = null, phoneVerifier = null, mapGeocoder = null, runtimeConfig = {} }) {
+  adminOpenids = [], moderateText = async () => {}, storage = null, phoneVerifier = null, mapGeocoder = null, runtimeConfig = {}, adoptionTestMode = false }) {
   const admins = new Set(adminOpenids);
   const uid = () => randomId();
   const orderedId = () => `${String(now()).padStart(13, '0')}_${uid()}`;
@@ -148,6 +149,24 @@ function createService({ repository: repo, now = Date.now, randomId = () => cryp
       else await transaction.remove('nearby_submissions', id);
     })
   });
+  // Paid care remains a demo until payment, refunds and service operations exist.
+  const marketEngine = marketDomain.createMarketEngine({ now, careEnabled: false, fail });
+  const marketRun = (operation, tx = repo) => placeDomain.drive(operation, {
+    get: (table,id) => tx.get(table,id), set: (table,id,row) => tx.set(table,id,row), remove: (table,id) => tx.remove(table,id),
+    all: (table,filters) => allRecords(table,filters),
+    cleanupMarket: (id,userId) => repo.transaction(async transaction => {
+      const current=await transaction.get('market_listings',id),updated=marketDomain.cleanUserRecord(current,userId);
+      if(updated)await transaction.set('market_listings',id,updated);else if(current)await transaction.remove('market_listings',id);
+    })
+  });
+  async function marketMedia(result, committed = false) {
+    const rows = result.item ? [result.item] : result.items || [];
+    const files = rows.flatMap(row => marketDomain.adoptionMedia(row));
+    if (!files.length) return result;
+    try { const resolve = await postMedia(files); rows.forEach(row => { row.photos = (row.photos || []).map(resolve);for(const k of Object.keys(row.medicalPhotos||{}))row.medicalPhotos[k]=row.medicalPhotos[k].map(resolve);for(const entry of row.followups||[])entry.photos=(entry.photos||[]).map(resolve);for(const a of [...(row.applications||[]),row.myApplication].filter(Boolean))if(a.portraitPhoto)a.portraitPhoto=resolve(a.portraitPhoto); }); }
+    catch (error) { if (!committed) throw error; rows.forEach(row => { row.photos = [];for(const k of Object.keys(row.medicalPhotos||{}))row.medicalPhotos[k]=[];for(const entry of row.followups||[])entry.photos=[];for(const a of [...(row.applications||[]),row.myApplication].filter(Boolean))a.portraitPhoto=''; row.mediaUnavailable = true; }); }
+    return result;
+  }
   const runtime = normalizeRuntimeConfig(runtimeConfig);
   const rateLimiter = createRateLimiter({ repository: repo, limits: runtime.rateLimits, now, fail });
   const navigationLimiter = createRateLimiter({ repository: repo, limits: { getPlaceNavigation: { limit: 20, windowMs: 60000 } }, now, fail });
@@ -520,6 +539,25 @@ function createService({ repository: repo, now = Date.now, randomId = () => cryp
         return placeRun(placeEngine.execute(action, payload, ctx), tx);
       });
     }])),
+    ...Object.fromEntries(marketDomain.ACTIONS.map(action => [action, async (payload,ctx) => {
+      if(['submitMarketCarer','reviewMarketCarer',...require('./care-safety').ACTIONS].includes(action))fail('CARE_UNAVAILABLE','真实照护接单尚未开放');
+      if(!marketDomain.WRITES.includes(action))return marketMedia(await marketRun(marketEngine.execute(action,payload,ctx)));
+      // This constructor seam is used only by isolated integration tests. Runtime
+      // entry points never enable it before identity/legal/retention readiness.
+      const target=payload.id?await repo.get('market_listings',payload.id):null;
+      if(!adoptionTestMode&&(payload.kind==='adoption'||target&&target.kind==='adoption')&&!['submitMarketFeedback','closeMarketListing'].includes(action))fail('ADOPTION_UNAVAILABLE','真实领养服务正在完善身份核验与协议，暂未开放');
+      if(action==='applyMarket'&&target&&target.kind==='adoption'&&payload.portraitTicket)requirePrivateMedia('self',true);
+      if(['createMarketListing','updateAdoptionListing','recordAdoptionFollowup'].includes(action) && ((Array.isArray(payload.photoTickets)&&payload.photoTickets.length)||Object.values(payload.medicalTickets||{}).some(ids=>Array.isArray(ids)&&ids.length)))requirePrivateMedia('self',true);
+      // Review only changes state, never copies unreviewed replacement fields.
+      const content=[payload.title,payload.description,payload.health,payload.reason,payload.requirements,payload.address,payload.phone,payload.hours,payload.source,payload.services,payload.note,payload.experience,payload.age,payload.city,payload.district,...Object.values(payload.adoptionDetails||{}),...Object.values(payload.conditions||{})].filter(value=>typeof value==='string').join('\n');
+      if(content)await moderateText(content,ctx.openid);
+      const result = await repo.transaction(async tx=>{
+        await (marketDomain.VERIFIED.includes(action)?requireVerifiedUser(tx,ctx.userId,ctx.lifecycleId):requireUser(tx,ctx.userId,ctx.lifecycleId));
+        if(action==='selectMarketApplicant')await requireUser(tx,payload.applicantId);
+        return marketRun(marketEngine.execute(action,payload,ctx),tx);
+      });
+      return marketMedia(result, true);
+    }])),
     ...social.handlers,
     ...petService.handlers,
     async bootstrap(payload, ctx) {
@@ -706,7 +744,7 @@ function createService({ repository: repo, now = Date.now, randomId = () => cryp
         }
         for (const upload of uploads) {
           const current = await tx.get('uploads', upload._id);
-          if (!current || current.purpose === 'pet' || current.ownerId !== ctx.userId || current.status !== 'complete' || current.postId || current.fileId !== upload.fileId) fail('FORBIDDEN', '媒体尚未通过审核或已用于其他分享');
+          if (!current || current.purpose === 'pet' || current.ownerId !== ctx.userId || current.status !== 'complete' || current.postId || current.marketId || current.fileId !== upload.fileId) fail('FORBIDDEN', '媒体尚未通过审核或已用于其他分享');
           await tx.set('uploads', current._id, { ...current, postId: id });
         }
         const placeFields = await placeRun(placeEngine.linkPost(payload, ctx, id), tx);
@@ -1326,6 +1364,7 @@ function createService({ repository: repo, now = Date.now, randomId = () => cryp
       });
       await social.deleteAccount(ctx);
       await placeRun(placeEngine.cleanupUser(ctx.userId));
+      await marketRun(marketEngine.cleanupUser(ctx.userId));
       for (const field of ['fromId', 'toId']) {
         for (const relation of await allRecords('follows', { [field]: ctx.userId })) {
           await repo.transaction(tx => removeFollow(tx, relation.fromId, relation.toId));
@@ -1431,7 +1470,7 @@ function createService({ repository: repo, now = Date.now, randomId = () => cryp
       }
       const identity = await authenticated(context.openid, action);
       const gated = ['createPost', 'addComment', 'createEvent', 'updateEvent', 'createUploadTicket', 'completeUpload', 'getUploadStatus', 'sendFriendRequest', 'openDirectChat'].includes(action) ||
-        placeDomain.VERIFIED.includes(action) ||
+        action === 'savePet' && !payload.id || placeDomain.VERIFIED.includes(action) || marketDomain.VERIFIED.includes(action) ||
         action === 'respondFriendRequest' && payload.accept === true ||
         (['joinCircle', 'joinEvent'].includes(action) && payload.join === true) || action === 'followUser' && payload.follow === true ||
         action === 'likePost' && payload.like === true || action === 'bookmarkPost' && payload.bookmark === true;

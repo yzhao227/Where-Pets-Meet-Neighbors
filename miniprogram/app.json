@@ -1,27 +1,20 @@
 {
   "pages": [
     "pages/community/index",
-    "pages/nearby/index",
+    "pages/market/index",
     "pages/messages/index",
     "pages/me/index",
-    "pages/circle/index",
-    "pages/circle-square/index",
     "pages/post/index",
-    "pages/event/index",
-    "pages/records/index",
-    "pages/blocked/index",
-    "pages/manage/index",
-    "pages/moderation/index",
-    "pages/author/index",
-    "pages/register/index",
-    "pages/policy/index",
-    "pages/petstats/index",
-    "pages/operations/index",
-    "pages/places/index",
-    "pages/places-manage/index",
     "pages/web/index"
   ],
   "subPackages": [
+    {
+      "root": "pages/event",
+      "name": "event",
+      "pages": [
+        "index"
+      ]
+    },
     {
       "root": "pages/local-detail",
       "name": "localDetail",
@@ -74,6 +67,107 @@
       "pages": [
         "index"
       ]
+    },
+    {
+      "root": "market",
+      "name": "market",
+      "pages": [
+        "pages/compose/index",
+        "pages/detail/index",
+        "pages/mine/index",
+        "pages/manage/index"
+      ]
+    },
+    {
+      "root": "pages/places-manage",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/operations",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/moderation",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/manage",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/nearby",
+      "name": "travelArchive",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/author",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/records",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/circle",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/circle-square",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/places",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/petstats",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/blocked",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/policy",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/register",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "root": "pages/pet-friends",
+      "pages": [
+        "index"
+      ]
     }
   ],
   "window": {
@@ -91,15 +185,15 @@
     "list": [
       {
         "pagePath": "pages/community/index",
-        "text": "发现",
+        "text": "首页",
         "iconPath": "assets/tab-community.png",
         "selectedIconPath": "assets/tab-community-active.png"
       },
       {
-        "pagePath": "pages/nearby/index",
-        "text": "出行",
-        "iconPath": "assets/tab-nearby.png",
-        "selectedIconPath": "assets/tab-nearby-active.png"
+        "pagePath": "pages/market/index",
+        "text": "爱心岛",
+        "iconPath": "assets/tab-market.png",
+        "selectedIconPath": "assets/tab-market-active.png"
       },
       {
         "pagePath": "pages/messages/index",
@@ -113,7 +207,8 @@
         "iconPath": "assets/tab-me.png",
         "selectedIconPath": "assets/tab-me-active.png"
       }
-    ]
+    ],
+    "custom": true
   },
   "style": "v2",
   "permission": {

@@ -1,0 +1,44 @@
+<view class="friend-page">
+  <view class="friend-heading"><view><text class="eyebrow">MEET A LITTLE FRIEND</text><text class="friend-title">替它，认识新朋友</text></view><button class="friends-entry" bindtap="showMatches" disabled="{{loading || busy}}">新朋友<text wx:if="{{matches.length}}" class="count">{{matches.length}}</text><text> ›</text></button></view>
+  <view wx:if="{{pets.length}}" class="friend-toolbar"><button class="pet-picker" bindtap="selectPet" disabled="{{loading || busy}}"><image wx:if="{{own.photo}}" src="{{own.photo}}" mode="aspectFill"/><text>{{own.name || '选择宠物'}}</text><text class="muted"> ▾</text></button><view class="toolbar-right"><button bindtap="showSettings" disabled="{{loading || busy}}">交友资料</button><button bindtap="showFilters" disabled="{{loading || busy}}">筛选{{filterCount ? ' · '+filterCount : ''}}</button></view></view>
+  <view wx:if="{{loading}}" class="friend-empty"><text class="empty-title">正在寻找小伙伴…</text></view>
+  <view wx:elif="{{error}}" class="friend-empty"><text class="empty-title">暂时无法见面</text><text class="empty-note">{{error}}</text><button class="coral-button" bindtap="refresh">重新加载</button></view>
+  <view wx:elif="{{!pets.length}}" class="friend-empty"><view class="empty-mark">♡</view><text class="empty-title">小伙伴，先认识一下你</text><text class="empty-note">添加爱宠的照片和名字，
+为它找到合拍的朋友。</text><button class="coral-button" bindtap="editPet">添加宠物资料</button></view>
+  <view wx:elif="{{!own.enabled || !own.version}}" class="friend-empty"><view class="empty-mark">♡</view><text class="empty-title">{{own.name}}的交友卡，准备好了吗？</text><text class="empty-note">由你决定公开哪些区域和相处偏好，
+开启后再遇见新朋友。</text><button class="coral-button" bindtap="showSettings">设置交友资料</button><button wx:if="{{!own.photo}}" class="text-button" bindtap="editPet">先添加一张宠物照片</button></view>
+  <block wx:else>
+    <view wx:if="{{card}}" class="card-stage">
+      <view class="card-shadow"></view>
+      <view class="pet-card" style="transform:translateX({{dragX}}px) rotate({{dragAngle}}deg)" bindtouchstart="touchStart" bindtouchmove="touchMove" bindtouchend="touchEnd" bindtouchcancel="touchCancel" bindtap="showDetails">
+        <view class="pet-photo-wrap"><image class="pet-photo" src="{{card.photo}}" mode="aspectFill" binderror="imageError"/><view wx:if="{{imageFailed}}" class="photo-error">照片暂未加载</view><text class="location-pill">{{card.city}}{{card.district ? ' · '+card.district : ''}}</text><view class="photo-caption"><text class="pet-name">{{card.name}}</text><text class="pet-meta">{{card.ageLabel}} · {{card.breed || card.typeLabel}}</text></view><text wx:if="{{dragLabel}}" class="swipe-stamp {{dragX > 0 ? 'stamp-like' : 'stamp-skip'}}">{{dragLabel}}</text></view>
+        <view class="pet-card-info"><view class="trait-row"><text class="meeting-tag">{{card.meetingLabel}}</text><text wx:for="{{card.traits}}" wx:key="*this" class="trait-tag">{{item}}</text></view><text class="pet-note">{{card.note || '慢慢认识，从打个招呼开始。'}}</text><text class="detail-hint">看看它的小档案 ›</text></view>
+      </view>
+    </view>
+    <view wx:else class="friend-empty"><view class="empty-mark">♡</view><text class="empty-title">小伙伴会慢慢来到这里</text><text class="empty-note">{{filterCount ? '暂时没有符合筛选条件的小伙伴，试试放宽条件。' : '还没有新的交友卡，过会儿再来看看吧。'}}</text><button class="outline-button" bindtap="showFilters">调整筛选</button></view>
+    <view class="friend-actions"><button class="decision skip" bindtap="skip" disabled="{{busy || !card}}" aria-label="暂时跳过"><text class="action-symbol">×</text><text>暂时跳过</text></button><button class="undo" bindtap="undo" disabled="{{busy || !undoId}}" aria-label="撤回上一次选择"><text class="undo-symbol">↶</text><text>撤回</text></button><button class="decision like" bindtap="like" disabled="{{busy || !card}}" aria-label="想认识"><text class="action-symbol">♡</text><text>想认识</text></button></view>
+    <text class="swipe-hint">左滑跳过 · 右滑想认识 · 双方愿意再聊天</text>
+  </block>
+  <text class="local-note">本机体验版 · 线上交友尚未开放</text>
+</view>
+<view wx:if="{{sheet}}" class="friend-backdrop" bindtap="closeSheet">
+  <view class="friend-sheet" catchtap="noop">
+    <view class="sheet-header"><text>{{sheet==='settings' ? '交友资料' : sheet==='filters' ? '寻找合拍的小伙伴' : sheet==='matches' ? '互相想认识' : sheet==='matched' ? '它也想认识你！' : '认识一下它'}}</text><button bindtap="closeSheet" disabled="{{busy}}" aria-label="关闭">×</button></view>
+    <scroll-view scroll-y class="sheet-scroll {{sheet==='settings' || sheet==='filters' ? 'sheet-scroll-form' : ''}}">
+      <block wx:if="{{sheet==='settings'}}">
+        <text class="sheet-note">开启后公开这只宠物的照片、名字、品种、年龄，以及以下资料和主人昵称。不会展示住址或手机号。</text>
+        <button class="consent-toggle {{draft.enabled ? 'consent-on' : ''}}" bindtap="toggleEnabled" disabled="{{busy}}">{{draft.enabled ? '✓ 已开启交友资料' : '○ 尚未开启 · 点击开启'}}</button>
+        <text class="field-label">公开城市 / 区域</text><view class="area-fields"><input placeholder="城市，例如上海" value="{{draft.city}}" data-key="city" bindinput="changeField" maxlength="20" disabled="{{busy}}"/><input placeholder="区域，例如闵行（选填）" value="{{draft.district}}" data-key="district" bindinput="changeField" maxlength="20" disabled="{{busy}}"/></view>
+      </block>
+      <block wx:if="{{sheet==='settings' || sheet==='filters'}}">
+        <view wx:for="{{groups}}" wx:key="key" wx:for-item="group" class="option-group"><text class="field-label">{{group.label}}</text><view class="option-wrap"><button wx:for="{{group.choices}}" wx:key="value" class="option {{item.selected ? 'selected' : ''}}" data-key="{{group.key}}" data-value="{{item.value}}" bindtap="pickOption" disabled="{{busy}}">{{item.label}}</button></view></view>
+      </block>
+      <block wx:if="{{sheet==='settings'}}"><text class="field-label">性格标签 · 最多4个</text><view class="option-wrap"><button wx:for="{{traits}}" wx:key="label" class="option {{item.selected ? 'selected' : ''}}" data-value="{{item.label}}" bindtap="pickTrait" disabled="{{busy}}">{{item.label}}</button></view><text class="field-label">一句话介绍</text><textarea value="{{draft.note}}" placeholder="喜欢怎样一起玩？不填写具体住址。" data-key="note" bindinput="changeField" maxlength="120" disabled="{{busy}}"/><button class="text-button" bindtap="editPet" disabled="{{busy}}">修改宠物照片、名字与年龄 ›</button></block>
+      <block wx:if="{{sheet==='matches'}}"><text wx:if="{{!matches.length}}" class="sheet-note">双方都选择「想认识」后，会出现在这里。</text><button wx:for="{{matches}}" wx:key="petId" class="match-row" data-owner="{{item.ownerId}}" data-pet="{{item.petId}}" bindtap="chat" disabled="{{busy}}"><image src="{{item.photo}}" mode="aspectFill"/><view><text class="match-name">{{item.name}}</text><text class="muted">{{item.city}} · {{item.district}}</text></view><text class="chat-label">打个招呼 ›</text></button></block>
+      <view wx:if="{{sheet==='matched'}}" class="matched-panel"><image src="{{matched.photo}}" mode="aspectFill"/><text class="empty-title">{{own.name}} × {{matched.name}}</text><text class="sheet-note">从跟主人打个招呼开始，慢慢熟悉彼此。</text><button class="coral-button" bindtap="chat" disabled="{{busy}}">跟主人聊聊</button><button class="text-button" bindtap="closeSheet" disabled="{{busy}}">继续看看</button></view>
+      <view wx:if="{{sheet==='details'}}" class="detail-panel"><text class="empty-title">{{card.name}} · {{card.ageLabel}}</text><text class="sheet-note">{{card.city}} · {{card.district}}　{{card.breed || card.typeLabel}}</text><view class="trait-row"><text class="meeting-tag">{{card.meetingLabel}}</text><text wx:for="{{card.traits}}" wx:key="*this" class="trait-tag">{{item}}</text></view><text class="detail-note">{{card.note || '主人还没有填写介绍。'}}</text><text class="sheet-note">主人：{{card.ownerName || '爱宠邻居'}}
+双方想认识后，就可以跟主人聊聊。</text></view>
+    </scroll-view>
+    <view wx:if="{{sheet==='settings' || sheet==='filters'}}" class="sheet-footer"><button wx:if="{{sheet==='filters'}}" class="text-button" bindtap="resetFilters">重置</button><button class="coral-button" bindtap="submitSheet" disabled="{{busy}}" loading="{{busy}}">{{sheet==='settings' ? '保存资料' : '看看小伙伴'}}</button></view>
+  </view>
+</view>

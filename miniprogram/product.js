@@ -11,6 +11,8 @@ const PERSONAL_PAGES = [
   'pages/places/index', 'pages/web/index'
 ].concat(MEDIA_PAGES);
 const COMMUNITY_PAGES = PERSONAL_PAGES.concat([
+  'pages/pet-friends/index',
+  'pages/market/index', 'market/pages/compose/index', 'market/pages/detail/index', 'market/pages/mine/index', 'market/pages/manage/index',
   'pages/messages/index', 'pages/circle/index', 'pages/circle-square/index',
   'pages/event/index', 'pages/blocked/index', 'pages/manage/index',
   'pages/moderation/index', 'pages/author/index', 'pages/register/index',

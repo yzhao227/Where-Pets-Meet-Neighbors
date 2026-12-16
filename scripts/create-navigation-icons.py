@@ -4,6 +4,7 @@ Only tab-*.png assets are written; content illustrations and uploaded photos are
 not touched. Pillow supersampling gives consistent strokes at native tab size.
 """
 from pathlib import Path
+import sys
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -94,9 +95,35 @@ def person(icon):
     icon.path(points,fill=icon.fill)
 
 
+def heart(icon):
+    points=[]
+    for segment in [((36,62),(29,55),(8,39),(8,24)),((8,24),(8,6),(29,6),(36,22)),((36,22),(43,6),(64,6),(64,24)),((64,24),(64,39),(43,55),(36,62))]:
+        points += bezier(segment)
+    icon.path(points,fill=icon.fill)
+
+
+def publish(icon):
+    icon.draw.rounded_rectangle(icon.box((7,7,65,65)),radius=round(18*SCALE),fill='#ED8290' if not icon.active else '#D65C72')
+    icon.line([(23,36),(49,36)],width=6,color='#FFFFFF')
+    icon.line([(36,23),(36,49)],width=6,color='#FFFFFF')
+
+
+def friendship(icon):
+    icon.ellipse((8,19,40,53),fill=icon.fill,width=3)
+    icon.ellipse((33,19,65,53),fill=icon.fill,width=3)
+    icon.line([(12,22),(12,12),(24,19)],width=3)
+    icon.line([(49,19),(60,12),(61,23)],width=3)
+    for x in (19,29,43,53):
+        icon.ellipse((x-1,32,x+1,34),fill=icon.color,outline=False)
+    icon.line([(23,41),(26,43),(29,41)],width=2)
+    icon.line([(44,41),(47,43),(50,41)],width=2)
+
+
 for active in (False,True):
-    for name,painter in [('community',paw),('nearby',nearby),('messages',message),('me',person)]:
+    for name,painter in [('community',paw),('publish',publish),('pet-friends',friendship),('nearby',nearby),('market',heart),('messages',message),('me',person)]:
+        if len(sys.argv)>1 and name not in sys.argv[1:]:
+            continue
         icon=Icon(active)
         painter(icon)
         icon.save('tab-'+name+('-active' if active else '')+'.png')
-print('Updated 8 original navigation icons (72 × 72 RGBA).')
+print('Updated selected original navigation icons (72 × 72 RGBA).')

@@ -101,13 +101,19 @@ s.register({
   },
   registerIdentity() { if (s.personalMode) return; s.openVerification('me'); },
   petStats() { if (s.personalMode) return; s.go('/pages/petstats/index'); },
+  myMarket() { if (!s.personalMode) s.go('/market/pages/mine/index'); },
+  reviewMarket() { if (!s.personalMode && this.data.user && this.data.user.isAdmin) s.go('/market/pages/manage/index'); },
   myPlaces() { s.go('/pages/places/index'); },
   managePlaces() { if (s.personalMode) return; s.go('/pages/places-manage/index'); },
   reviewSubmissions() { if (!s.personalMode && this.data.user && this.data.user.isAdmin) s.go('/social/pages/submissions-manage/index'); },
   operations() { if (s.personalMode) return; s.go('/pages/operations/index'); },
   terms() { s.go('/pages/policy/index?type=terms'); },
   publicProfile() { if (s.personalMode) return this.editProfile(); s.go('/pages/author/index?userId=' + this.data.user.id); },
-  editProfile() { s.go('/pages/profile/index'); },
+  editProfile(e) {
+    const target = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.section;
+    const section = ['pets', 'privacy'].includes(target) ? target : 'personal';
+    s.go('/pages/profile/index?section=' + section);
+  },
   records(e) { const type = e.currentTarget.dataset.type; if (s.personalMode && !['posts', 'bookmarks'].includes(type)) return; s.go('/pages/records/index?type=' + type); },
   openCircle(e) { if (s.personalMode) return; s.go('/pages/circle/index?id=' + e.currentTarget.dataset.id); },
   blocked() { if (s.personalMode) return; s.go('/pages/blocked/index'); }, manage() { if (s.personalMode) return; s.go('/pages/manage/index'); }, moderation() { if (s.personalMode) return; s.go('/pages/moderation/index'); },

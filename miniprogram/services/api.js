@@ -143,6 +143,7 @@ function createApi(platform, config, options) {
     if (personalMode) data = await personal.call(action, payload || {});
     else if (isDemo()) data = await demo.call(action, payload || {});
     else {
+      if (['getPetFriendHub', 'savePetFriendCard', 'choosePetFriend', 'undoPetFriendChoice', 'getPetFriendChatTarget', 'openPetFriendChat'].includes(action)) throw failure('FEATURE_UNAVAILABLE', '宠物交友暂未开放线上服务');
       if (!platform || !platform.cloud || typeof platform.cloud.callFunction !== 'function') throw failure('CLOUD_UNAVAILABLE', '当前环境不支持云服务，请在微信中重试');
       let response;
       try { response = await platform.cloud.callFunction({ name: 'community', data: { action, payload: payload || {} } }); }
@@ -216,6 +217,10 @@ function createApi(platform, config, options) {
       if (data && data.localCleanupPending && !data.localCleanup) data = Object.assign({}, data, {
         localCleanup: { status: 'failed', message: '资料已清除，本机草稿尚未清理完成' }
       });
+    }
+    if (['createMarketListing','updateAdoptionListing','recordAdoptionFollowup','applyMarket'].includes(action) && data && data.item) {
+      try { await serializeQueue(() => forgetPublished(readQueue().filter(item => (payload.photoTickets || []).concat(payload.portraitTicket||[],...Object.values(payload.medicalTickets||{})).includes(item.ticketId)).map(item => item.fileId))); }
+      catch (_) { data = { ...data, localCleanup: { status: 'failed', message: '爱心岛信息已保存，本机附件草稿尚未清理完成' } }; }
     }
     if (personalMode && ['deletePost', 'deletePet', 'setPetPhoto', 'discardPetUpload'].includes(action)) {
       try { await personal.clearLocalFiles(data && data.ownerId); }

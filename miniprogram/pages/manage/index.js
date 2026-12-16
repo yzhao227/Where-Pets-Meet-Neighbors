@@ -9,7 +9,7 @@ function draft(event, circles) {
 }
 s.register({
   data: { loading: true, error: '', isAdmin: false, mode: '', events: [], nextCursor: null, moreBusy: false, circles: [], formOpen: false, editingId: '', title: '', description: '', location: '', capacity: '8', startDate: '', startTime: '10:00', endDate: '', endTime: '11:30', policies, policyIndex: 0, circleIndex: 0, busy: false, cancelReason: '', setupNeeded: false, setupCity: '', setupAreas: '', setupContact: '' },
-  onLoad(options) { this.requestedId = options.id; this.refresh(); },
+  onLoad(options = {}) { this.requestedId = options.id; return this.refresh().then(() => { if (!this._closed && !this.data.error && this.data.isAdmin && options.create === '1') this.create(); }); },
   onShow() { if (this._loaded && !this.data.formOpen) this.refresh(); },
   refresh() { return s.load(this, async () => {
     const boot = await s.api.call('bootstrap');

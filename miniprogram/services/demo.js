@@ -1,3 +1,5 @@
+const marketDomain = require('./market-engine');
+const petFriendship = require('./pet-friendship');
 const { createSeed, newUser, demoPolicies, createCircles, welcomeMessage } = require('../data/seed');
 const { CATALOG_VERSION } = require('../data/curated');
 const { syncCatalogue } = require('../data/catalogue');
@@ -129,6 +131,18 @@ function createDemoService(platform, options) {
     };
     return placeDomain.driveSync(operation(engine), store);
   }
+  function marketRun(state, operation) {
+    const engine = marketDomain.createMarketEngine({ now, careEnabled: true });
+    const rows = table => state[table] || (state[table] = []);
+    const store = {
+      get: (table, recordId) => rows(table).find(row => (table === 'blocks' ? row.userId+'__'+row.blockedUserId : row.id || row.ticketId) === recordId) || null,
+      all: (table, filters) => rows(table).filter(row => Object.entries(filters).every(([key,value]) => row[key] === value)),
+      set: (table, recordId, value) => { const list=rows(table), index=list.findIndex(row => (row.id || row.ticketId) === recordId); if(index<0)list.push(value);else list[index]=value; },
+      remove: (table, recordId) => { state[table]=rows(table).filter(row => (row.id || row.ticketId) !== recordId); },
+      cleanupMarket: (recordId,userId) => {const current=store.get('market_listings',recordId),updated=marketDomain.cleanUserRecord(current,userId);if(updated)store.set('market_listings',recordId,updated);else store.remove('market_listings',recordId);}
+    };
+    return placeDomain.driveSync(operation(engine),store);
+  }
   const storageKey = opts.storageKey || STORAGE_KEY;
 
   function isSavedHttpImage(filePath) {
@@ -166,6 +180,7 @@ function createDemoService(platform, options) {
     if (saved) throw failure('STORAGE_INVALID', '本机演示数据格式无法读取，请先备份或清除小程序缓存');
     const state = createSeed(now());
     social.upgrade(state);
+    petFriendship.upgrade(state);
     persist(state);
     return state;
   }
@@ -174,8 +189,9 @@ function createDemoService(platform, options) {
   // never replace user-written content, replay seeds, or publish an old profile.
   function upgrade(state) {
     let changed = false;
-    placeDomain.TABLES.forEach(key => { if (!Array.isArray(state[key])) { state[key] = []; changed = true; } });
+    marketDomain.TABLES.concat(placeDomain.TABLES).forEach(key => { if (!Array.isArray(state[key])) { state[key] = []; changed = true; } });
     if (social.upgrade(state)) changed = true;
+    if (petFriendship.upgrade(state)) changed = true;
     if (syncCircles(state)) changed = true;
     ['likes', 'bookmarks', 'follows'].forEach(key => {
       if (!Array.isArray(state[key])) { state[key] = []; changed = true; }
@@ -273,7 +289,7 @@ function createDemoService(platform, options) {
 
   function requireVerification(user, action, payload) {
     const always = ['createPost', 'addComment', 'createEvent', 'updateEvent', 'createUploadTicket', 'createPetUploadTicket', 'completeUpload'];
-    const adding = (action === 'joinCircle' || action === 'joinEvent') && payload.join === true ||
+    const adding = action === 'savePet' && !payload.id || (action === 'joinCircle' || action === 'joinEvent') && payload.join === true ||
       action === 'followUser' && payload.follow === true || action === 'likePost' && payload.like === true || action === 'bookmarkPost' && payload.bookmark === true ||
       action === 'updateProfile' && (payload.neighborVisible === true || payload.residenceSharing === true);
     if ((always.indexOf(action) !== -1 || adding || social.needsVerification(action, payload)) && (!user.verification || user.verification.status !== 'demo_verified')) {
@@ -522,9 +538,32 @@ function createDemoService(platform, options) {
     }
     const user = currentUser(state);
     requireVerification(user, action, payload);
+    if (petFriendship.handles(action) || action === 'openPetFriendChat') {
+      if ((action === 'savePetFriendCard' && payload.enabled || action === 'choosePetFriend' && payload.choice === 'like' || action === 'openPetFriendChat') && user.verification.status !== 'demo_verified') throw failure('VERIFICATION_REQUIRED', '请先完成本机模拟核验');
+      const helpers = { now, id, failure, textField, isBlockedPair };
+      if (action === 'openPetFriendChat') {
+        const target = petFriendship.dispatch(state, user, 'getPetFriendChatTarget', payload, helpers);
+        const result = social.dispatch(state, user, 'openDirectChat', target, helpers);
+        persist(state); return result;
+      }
+      const result = petFriendship.dispatch(state, user, action, payload, helpers);
+      if (petFriendship.WRITES.includes(action)) persist(state);
+      return result;
+    }
     if (petService.handles(action)) {
       const response = petService.dispatch(state, user, action, payload, { now, id, failure, platform: cleanupPlatform });
+      if (action === 'deletePet') {
+        state.petFriendCards = state.petFriendCards.filter(x => x.ownerId !== user.id || x.petId !== payload.petId);
+        state.petFriendChoices = state.petFriendChoices.filter(x => !(x.fromUserId === user.id && x.fromPetId === payload.petId || x.toUserId === user.id && x.toPetId === payload.petId));
+      }
       if (action !== 'listPets') persist(state);
+      return response;
+    }
+    if (marketDomain.ACTIONS.includes(action)) {
+      if (marketDomain.VERIFIED.includes(action) && user.verification.status !== 'demo_verified') throw failure('VERIFICATION_REQUIRED','请先完成本机模拟核验');
+      if (marketDomain.WRITES.includes(action) && !user.marketLifecycleId) user.marketLifecycleId=id(state,'market-life');
+      const response=marketRun(state,engine=>engine.execute(action,payload,{userId:user.id,lifecycleId:user.marketLifecycleId || '',isAdmin:user.isAdmin===true,demo:true}));
+      if(marketDomain.WRITES.includes(action))persist(state);
       return response;
     }
     if (placeDomain.ACTIONS.includes(action)) {
@@ -682,7 +721,7 @@ function createDemoService(platform, options) {
         const eventId = payload.eventId === undefined ? '' : textField(payload.eventId, '关联活动', 0, 128);
         if (eventId) findEvent(state, eventId);
         if (!text && !images.length && !video) throw failure('INVALID_INPUT', '写一点内容或添加图片、视频吧');
-        if (images.some(fileId => !state.uploads.some(upload => upload.userId === user.id && upload.purpose !== 'pet' && upload.fileId === fileId && upload.mediaType !== 'video' && upload.status === 'complete'))) throw failure('UPLOAD_UNAVAILABLE', '请重新选择图片，动态只能使用本人已保存的图片');
+        if (images.some(fileId => !state.uploads.some(upload => upload.userId === user.id && upload.purpose !== 'pet' && !upload.marketId && upload.fileId === fileId && upload.mediaType !== 'video' && upload.status === 'complete'))) throw failure('UPLOAD_UNAVAILABLE', '请重新选择图片，动态只能使用本人已保存的图片');
         const post = { id: id(state, 'post'), authorId: user.id, circleId: circle.id, title, kind, visibility: scope, topics, animalTypes, text, images: images.slice(), ...(video ? { video, contentType: 'video' } : {}), coverIndex, eventId, createdAt: now() };
         Object.assign(post, placeRun(state, engine => engine.linkPost(payload, { userId: user.id }, post.id)));
         if (videoUpload) videoUpload.postId = post.id;
@@ -966,8 +1005,10 @@ function createDemoService(platform, options) {
         break;
       }
       case 'deleteAccount': {
+        marketRun(state, engine => engine.cleanupUser(user.id));
         placeRun(state, engine => engine.cleanupUser(user.id));
         social.removeUser(state, user.id);
+        petFriendship.removeUser(state, user.id);
         const ownedPostIds = state.posts.filter(post => post.authorId === user.id).map(post => post.id);
         state.events.forEach(event => {
           if (event.hostId === user.id && event.status === 'active' && event.endAt > now()) {

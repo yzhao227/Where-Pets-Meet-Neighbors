@@ -2,6 +2,7 @@
 
 const crypto = require('node:crypto');
 const pets = require('./pets');
+const market = require('./market-engine');
 
 function authorizeMaintenance(event, wxContext, secret) {
   if (wxContext && wxContext.OPENID) return false;
@@ -20,6 +21,10 @@ function createMaintenance({ repository: repo, storage, now, randomId, flushOutb
       const owner = await access.get('users', upload.ownerId);
       return !owner || owner.status !== 'active' || !pets.list(owner).some(pet => pet.photoTicketId === upload._id && pet.photo === upload.fileId);
     }
+    if (upload.marketId) {
+      const listing = await access.get('market_listings', upload.marketId);
+      return !listing || !market.adoptionMedia(listing).includes(upload.fileId);
+    }
     if (upload.postId) {
       const post = await access.get('posts', upload.postId);
       return !post || post.deleted === true;
@@ -33,6 +38,10 @@ function createMaintenance({ repository: repo, storage, now, randomId, flushOutb
     if (upload.purpose === 'pet' && upload.ownerId) {
       const owner = await repo.get('users', upload.ownerId);
       if (owner && owner.status === 'active' && pets.list(owner).some(pet => pet.photoTicketId === upload._id && pet.photo === upload.fileId)) return true;
+    }
+    if (upload.marketId) {
+      const listing = await repo.get('market_listings', upload.marketId);
+      if (listing && market.adoptionMedia(listing).includes(upload.fileId)) return true;
     }
     if (upload.postId) {
       const post = await repo.get('posts', upload.postId);

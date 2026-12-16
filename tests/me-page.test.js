@@ -202,6 +202,27 @@ test('draft and circle discovery entries only navigate and preserve saved profil
   assertReadOnly(effects);
 });
 
+test('profile entries carry their intended section without changing saved information', async t => {
+  const { page, storage, effects } = fixture(t);
+  await page.refresh();
+  const beforeStorage = structuredClone(storage);
+  const beforeUser = structuredClone(page.data.user);
+  for (const section of ['personal', 'pets', 'privacy', 'unknown']) {
+    page.editProfile({ currentTarget: { dataset: { section } } });
+  }
+  page.editProfile();
+  assert.deepEqual(effects.navigations, [
+    '/pages/profile/index?section=personal',
+    '/pages/profile/index?section=pets',
+    '/pages/profile/index?section=privacy',
+    '/pages/profile/index?section=personal',
+    '/pages/profile/index?section=personal'
+  ]);
+  assert.deepEqual(page.data.user, beforeUser);
+  assert.deepEqual(storage, beforeStorage);
+  assertReadOnly(effects);
+});
+
 test('successful local cleanup immediately removes the old draft summary without deleting the account', async t => {
   const { page, state, storage, effects } = fixture(t);
   saveMemoryDraft(storage, 'demo:memory-user-a', { text: '清理后不得滞留的草稿正文', pendingUploads: [{ ticketId: 'memory-pending' }] });

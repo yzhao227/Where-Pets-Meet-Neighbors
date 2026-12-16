@@ -55,6 +55,7 @@ function clearCommunityDrafts(platform, ownerId, mode) {
   if (typeof stored !== 'object' || Array.isArray(stored)) fail('STORAGE_INVALID', '本机草稿记录无法读取，已保留原数据');
   const drafts = clone(stored);
   delete drafts[mode + ':' + ownerId];
+  Object.keys(drafts).filter(name=>name.startsWith('market:'+mode+':'+ownerId+':')).forEach(name=>delete drafts[name]);
   if (!Object.keys(drafts).length && typeof platform.removeStorageSync === 'function') platform.removeStorageSync(key);
   else platform.setStorageSync(key, drafts);
 }

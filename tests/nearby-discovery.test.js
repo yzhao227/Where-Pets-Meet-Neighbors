@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const shared = require('../miniprogram/pages/_shared');
 const utils = require('../miniprogram/data/nearby-utils');
 const controls = require('../miniprogram/data/nearby-controls');
-const source = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/nearby/index.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../miniprogram/nearby/controller.js'), 'utf8');
 const now = Date.parse('2026-09-29T12:00:00+08:00');
 
 function fixture(t) {
@@ -36,18 +36,18 @@ function fixture(t) {
   };
   let definition;
   global.Page = value => { definition = value; };
-  vm.runInNewContext(source, { wx: global.wx, require(request) {
-    if (request === '../_shared') return shared;
+  vm.runInNewContext(source + '\nrequire("../pages/_shared").register(module.exports);', { module: { exports: {} }, wx: global.wx, require(request) {
+    if (request === '../pages/_shared') return shared;
     if (request === './presentation') return require('../miniprogram/pages/nearby/presentation');
     if (request === './discovery-quality') return require('../miniprogram/pages/nearby/discovery-quality');
-    if (request === '../../services/nearby-location') return location;
-    if (request === '../../services/places') return { listAll: async () => { state.calls.push('listPlaces'); if (!state.directory) throw new Error('仅测试地点服务不可用'); return structuredClone(state.directory); } };
-    if (request === '../../data/nearby-catalogue') return { records, region: '仅测试区域', checkedAt: '2026-09-29' };
-    if (request === '../../data/neighbor-areas') return require('../miniprogram/data/neighbor-areas');
-    if (request === '../../data/nearby-controls') return { ...controls,
+    if (request === '../services/nearby-location') return location;
+    if (request === '../services/places') return { listAll: async () => { state.calls.push('listPlaces'); if (!state.directory) throw new Error('仅测试地点服务不可用'); return structuredClone(state.directory); } };
+    if (request === '../data/nearby-catalogue') return { records, region: '仅测试区域', checkedAt: '2026-09-29' };
+    if (request === '../data/neighbor-areas') return require('../miniprogram/data/neighbor-areas');
+    if (request === '../data/nearby-controls') return { ...controls,
       filterCards: (items, settings) => controls.filterCards(items, settings, now)
     };
-    if (request === '../../data/nearby-utils') return { ...utils,
+    if (request === '../data/nearby-utils') return { ...utils,
       selectNearbyRecords: (items, options) => utils.selectNearbyRecords(items, { ...options, now }),
       selectAnnouncements: (items, options) => utils.selectAnnouncements(items, { ...options, now })
     };

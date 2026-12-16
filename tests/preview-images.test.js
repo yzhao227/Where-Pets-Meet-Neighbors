@@ -177,6 +177,82 @@ function draw(adapter, targetPage, template, values, nodePath = 'n-0') {
   return parent.childNodes[0];
 }
 
+function temporalPicker(mode = 'date', disabled = false) {
+  const adapter = runtime();
+  const changes = [];
+  const targetPage = page();
+  targetPage.changed = event => changes.push(event);
+  const template = new Element('picker', {
+    mode, value: '{{value}}', disabled: '{{disabled}}', start: '{{start}}', end: '{{end}}',
+    'data-field': 'serviceDate', bindchange: 'changed'
+  });
+  const label = new Element('view', { class: 'input' });
+  label.textContent = '请选择日期';
+  template.append(label);
+  const wrapper = draw(adapter, targetPage, template, {
+    value: '', disabled, start: mode === 'date' ? '2026-12-16' : '09:00',
+    end: mode === 'date' ? '2026-12-31' : '18:00'
+  });
+  const control = wrapper.querySelectorAll('input')[0];
+  return { control, wrapper, changes };
+}
+
+test('preview temporal pickers open from the input body and only commit a chosen value', () => {
+  for (const mode of ['date', 'time']) {
+    const { control, changes } = temporalPicker(mode);
+    let opened = 0;
+    control.showPicker = () => { opened++; };
+    control.click();
+    assert.equal(opened, 1, mode + ': clicking the field opens the native picker');
+    assert.equal(changes.length, 0, 'opening or cancelling does not invent a date');
+    assert.equal(control.value, '');
+    assert.equal(control.min, mode === 'date' ? '2026-12-16' : '09:00');
+    assert.equal(control.max, mode === 'date' ? '2026-12-31' : '18:00');
+    control.value = mode === 'date' ? '2026-12-20' : '17:00';
+    control.onchange({ type: 'change', target: control });
+    assert.equal(changes.length, 1);
+    assert.equal(changes[0].detail.value, control.value);
+    assert.equal(changes[0].currentTarget.dataset.field, 'serviceDate');
+  }
+});
+
+test('preview temporal pickers support keyboard opening without submitting the form', () => {
+  const { control, changes } = temporalPicker();
+  let opened = 0, prevented = 0;
+  control.showPicker = () => { opened++; };
+  for (const key of ['Enter', ' ']) control.dispatch('keydown', { key, preventDefault() { prevented++; } });
+  control.dispatch('keydown', { key: 'ArrowRight' });
+  assert.equal(opened, 2);
+  assert.equal(prevented, 2);
+  assert.equal(changes.length, 0);
+});
+
+test('disabled and retired preview temporal controls cannot open or change the form', () => {
+  for (const state of ['disabled', 'retired']) {
+    const { control, changes } = temporalPicker('date', state === 'disabled');
+    if (state === 'retired') control._previewRetired = true;
+    let opened = 0;
+    control.showPicker = () => { opened++; };
+    control.click();
+    control.dispatch('keydown', { key: 'Enter' });
+    control.value = '2026-12-20';
+    control.onchange({ type: 'change', target: control });
+    assert.equal(opened, 0, state);
+    assert.equal(changes.length, 0, state + ': stale or disabled change events are ignored');
+  }
+});
+
+test('preview temporal controls retain native date entry without showPicker support', () => {
+  const { control, changes } = temporalPicker();
+  assert.equal(control.type, 'date');
+  assert.equal(control.disabled, false);
+  assert.doesNotThrow(() => control.click());
+  assert.doesNotThrow(() => control.dispatch('keydown', { key: 'Enter' }));
+  control.value = '2026-12-21';
+  control.onchange({ type: 'change', target: control });
+  assert.equal(changes[0].detail.value, '2026-12-21');
+});
+
 test('boolean attributes distinguish bare presence from false and empty bound values', () => {
   const adapter = runtime();
   const cases = [
@@ -578,4 +654,72 @@ test('selector page scrolling is relative to the phone page and invalid targets 
   assert.equal(adapter.pageRoot.scrollTop, 338);
   adapter.wx.pageScrollTo({ scrollTop: 200, duration: 300 });
   assert.deepEqual(scrolls[1], { top: 200, behavior: 'smooth' }, 'numeric scrolling keeps its existing duration behavior');
+});
+
+function imeFixture(tag='input') {
+  const adapter=runtime({queued:true,queuedTimers:true}),events=[];
+  const targetPage={route:'market/pages/compose/index',data:{text:'',updates:0}};
+  targetPage.setData=values=>{Object.assign(targetPage.data,values);adapter.scheduleRender();};
+  targetPage.input=event=>{assert.equal(event.type,'input');events.push(['input',event.detail.value]);targetPage.setData({text:event.detail.value});};
+  targetPage.confirm=()=>events.push(['confirm',targetPage.data.text]);
+  const template=new Element('view');template.append(new Element(tag,{value:'{{text}}',bindinput:'input',bindconfirm:'confirm'}),new Element('button'));
+  adapter.startRender(targetPage,template);
+  const field=adapter.pageRoot.querySelectorAll(tag)[0];field.focus();
+  const settle=()=>{let n=0;while(adapter.microtasks.length&&n++<20)adapter.microtasks.shift()();assert.equal(adapter.microtasks.length,0,'rendering must settle without polling');};
+  return {adapter,targetPage,template,field,events,settle};
+}
+
+test('Chinese composition keeps the same field mounted across every input and unrelated setData',()=>{
+  for(const tag of ['input','textarea']){
+    const {adapter,targetPage,field,events,settle}=imeFixture(tag);
+    field.dispatch('compositionstart');
+    for(const value of ['s','shang','shanghai']){
+      field.value=value;field.setSelectionRange(value.length,value.length);field.dispatch('input',{isComposing:true});settle();
+      assert.equal(adapter.pageRoot.contains(field),true,'candidate session must not lose its DOM node after '+value);
+      assert.equal(adapter.document.activeElement,field);
+    }
+    targetPage.setData({updates:1});settle();assert.equal(adapter.pageRoot.contains(field),true,'async updates cannot cancel candidate selection either');
+    field.value='上海';field.setSelectionRange(2,2);field.dispatch('compositionend',{data:'上海'});settle();
+    assert.equal(targetPage.data.text,'上海');assert.equal(adapter.document.activeElement.value,'上海');assert.equal(adapter.document.activeElement.selectionStart,2);
+    assert.equal(events.filter(e=>e[0]==='input'&&e[1]==='上海').length,1);
+    assert.equal(adapter.pageRoot.contains(field),false,'ordinary redraw resumes after committing the candidate');
+  }
+});
+
+test('IME Enter selects a candidate without invoking search or submit, including legacy keyCode 229',()=>{
+  const {adapter,field,events,settle}=imeFixture();field.dispatch('compositionstart');field.value='shanghai';field.dispatch('input',{isComposing:true});settle();
+  field.dispatch('keydown',{key:'Enter',isComposing:true});field.dispatch('keydown',{key:'Enter',isComposing:false,keyCode:229});
+  assert.equal(events.filter(e=>e[0]==='confirm').length,0);
+  field.value='上海';field.dispatch('compositionend',{data:'上海'});settle();
+  const current=adapter.document.activeElement;current.dispatch('keydown',{key:'Enter',isComposing:false,keyCode:229});
+  assert.equal(events.filter(e=>e[0]==='confirm').length,0);
+  current.dispatch('keydown',{key:'Enter',isComposing:false,keyCode:13});assert.deepEqual(events.at(-1),['confirm','上海']);
+});
+
+test('composition final input before or after compositionend is delivered once, then normal typing continues',()=>{
+  for(const order of ['before','after']){
+    const {adapter,targetPage,field,events,settle}=imeFixture();field.dispatch('compositionstart');field.value='shang';field.dispatch('input',{isComposing:true});settle();field.value='上海';
+    if(order==='before')field.dispatch('input',{isComposing:true});
+    field.dispatch('compositionend',{data:'上海'});
+    if(order==='after')field.dispatch('input',{isComposing:false});
+    settle();assert.equal(targetPage.data.text,'上海');assert.equal(events.filter(e=>e[1]==='上海').length,1);
+    const current=adapter.document.activeElement;current.value='上海市';current.dispatch('input',{isComposing:false});settle();assert.equal(targetPage.data.text,'上海市');
+  }
+});
+
+test('composition cancellation, focus loss and missing compositionstart never leave rendering suspended',()=>{
+  for(const mode of ['cancel','blur','missing-start']){
+    const {adapter,targetPage,field,settle}=imeFixture();if(mode!=='missing-start')field.dispatch('compositionstart');field.value='shang';field.dispatch('input',{isComposing:true});settle();
+    assert.equal(adapter.pageRoot.contains(field),true);
+    if(mode==='blur'){field.value='上海';field.blur();}else{field.value=mode==='cancel'?'':'上海';field.dispatch('compositionend',{data:mode==='cancel'?'':'上海'});}
+    settle();assert.equal(targetPage.data.text,mode==='cancel'?'':'上海');assert.equal(adapter.pageRoot.contains(field),false);
+    targetPage.setData({updates:2});settle();assert.equal(adapter.microtasks.length,0);
+  }
+});
+
+test('navigation during composition cannot block a different page or deliver a stale commit',()=>{
+  const {adapter,targetPage,field,settle}=imeFixture();field.dispatch('compositionstart');field.value='shang';field.dispatch('input',{isComposing:true});settle();
+  const next={route:'pages/market/index',data:{text:'next'}};const template=new Element('view');template.append(new Element('input',{value:'{{text}}'}));
+  adapter.startRender(next,template);settle();assert.equal(adapter.pageRoot.querySelectorAll('input')[0].value,'next');
+  const before=targetPage.data.text;field.value='上海';field.dispatch('compositionend',{data:'上海'});settle();assert.equal(targetPage.data.text,before);
 });

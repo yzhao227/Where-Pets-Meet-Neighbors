@@ -216,7 +216,7 @@ test('all notifications retain every kind in one title-first timeline with separ
   assert.match(markup, /bindtap="selectCategory"/);
   assert.doesNotMatch(markup, /selectMenu|friend-request-banner|消息仅对你可见/);
   assert.doesNotMatch(markup, /<image\b/, 'compact notices use a consistent icon, not actor avatars or covers');
-  assert.ok(markup.lastIndexOf('message-mode') > markup.lastIndexOf('message-list'), 'the local experience note stays at the bottom');
+  assert.doesNotMatch(markup, /message-mode|本机体验 · 通知与留言保存在当前设备/, 'the requested local experience footer is removed');
   for (const match of markup.matchAll(/\b(?:bind|catch)(?:tap|input|change|confirm|error)="([^"]+)"/g)) assert.equal(typeof page[match[1]], 'function', match[1]);
 });
 

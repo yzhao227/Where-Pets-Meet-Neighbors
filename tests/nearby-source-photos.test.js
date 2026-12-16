@@ -17,6 +17,10 @@ const clone = value => JSON.parse(JSON.stringify(value));
 const withoutPhoto = ({ photo, ...record }) => record;
 
 function load(relativePath, dependencies = {}, globals = {}) {
+  if (relativePath === 'miniprogram/pages/nearby/index.js') {
+    const deps = Object.fromEntries(Object.entries(dependencies).map(([key, value]) => [key === '../_shared' ? '../pages/_shared' : key.replace('../../', '../'), value]));
+    return dependencies['../_shared'].register(load('miniprogram/nearby/controller.js', deps, globals));
+  }
   const filename = path.resolve(__dirname, '..', relativePath);
   const requireFromFile = createRequire(filename);
   const module = { exports: {} };

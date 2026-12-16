@@ -12,7 +12,7 @@ App({
     }
   },
   onShow() {
-    require('./services/devtools-tabbar').refresh(wx);
+    if (personalMode) require('./services/devtools-tabbar').refresh(wx);
   },
   onPageNotFound() {
     // Stale or unknown shared routes return to the discovery tab.

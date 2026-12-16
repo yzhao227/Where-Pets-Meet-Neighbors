@@ -1,4 +1,3 @@
-<view class="nearby-navbar" style="padding-top:{{statusBarHeight}}px;"><view class="nearby-navbar-title" style="height:{{navigationHeight}}px;padding-left:{{navigationInset}}px;padding-right:{{navigationInset}}px;">宠物出行</view></view>
 <view class="page nearby-page {{tab === 'guides' ? 'routes-page' : ''}}">
   <view class="nearby-header">
     <view class="nearby-navigation">
@@ -42,32 +41,24 @@
     <view wx:if="{{period === 'past'}}" class="history-note">以下活动已结束，举办规则仅供回顾。</view>
     <view wx:if="{{externalItems.length === 0 && !(period === 'upcoming' && announcements.length)}}" class="local-empty"><view class="local-empty-title">{{query ? '暂时没有找到相关活动' : period === 'past' ? '还没有收录往期活动' : '暂无符合条件的活动'}}</view><view class="local-empty-copy">{{query ? '试试活动名称、场馆，或换一个关键词。' : '有明确的时间和参与方式后，会在这里更新。'}}</view><button wx:if="{{query}}" class="empty-action" bindtap="clearSearch">清除搜索</button><button wx:elif="{{filterCount}}" class="empty-action" bindtap="resetCatalogueFilters">重置筛选</button><button wx:elif="{{period === 'upcoming' && hasHistory}}" class="empty-action" data-id="past" bindtap="selectPeriod">看看往期活动</button></view>
     <view wx:for="{{externalItems}}" wx:key="id" class="local-card external-card {{item.timeStatus === 'ended' ? 'past-card' : ''}}" data-id="{{item.id}}" bindtap="openLocal" aria-label="{{'查看活动：' + item.title + '，' + item.statusText}}">
-      <view class="event-status-row"><text class="external-status {{item.timeStatus === 'ended' ? 'ended' : ''}}">{{item.statusText}}</text><text class="event-district">{{item.district || item.city}}</text></view>
       <view class="event-card-main">
         <view class="event-card-info">
+          <view class="event-place"><text class="event-district">{{item.district || item.city}}</text><text class="event-place-name">{{item.eventPlace}}</text><text class="event-place-arrow" aria-hidden="true">›</text></view>
           <view class="local-card-title">{{item.title}}</view>
-          <view wx:if="{{item.summary}}" class="event-summary">{{item.summary}}</view>
+          <view class="event-date-row"><text class="event-date">{{item.eventListDate}}</text><text class="external-status {{item.timeStatus === 'ended' ? 'ended' : ''}}">{{item.statusText}}</text></view>
         </view>
         <view wx:if="{{item.photoUrl}}" class="event-visual"><image class="event-photo" src="{{item.photoUrl}}" mode="{{item.photoMode}}" binderror="photoFailed" data-id="{{item.id}}" aria-label="{{item.title + ' · ' + item.photoLabel}}"/><text class="event-photo-label">{{item.photoLabel}}</text></view>
       </view>
-      <view class="event-facts">
-        <view class="event-fact"><text class="event-fact-label">时间</text><text>{{item.eventDate}}</text></view>
-        <view class="event-fact"><text class="event-fact-label">地点</text><text>{{item.venue || item.address || '地点待公布'}}<text wx:if="{{item.distance}}" class="distance-label"> · {{item.distance.label}}</text></text></view>
-      </view>
-      <view class="event-pet-rule"><text>{{item.eventPet}}</text></view>
-      <view class="event-card-bottom"><text class="external-ticket">{{item.eventPrice}}</text><view class="event-view-link">{{item.timeStatus === 'ended' ? '查看回顾' : '查看详情'}}<text>›</text></view></view>
     </view>
     <view wx:if="{{period === 'upcoming' && announcements.length}}" class="announcements-section"><view class="section-heading">值得期待<text>活动预告</text></view>
       <view wx:for="{{announcements}}" wx:key="id" class="local-card announcement-card" data-id="{{item.id}}" bindtap="openLocal"><view class="event-card-main"><view wx:if="{{item.photoUrl}}" class="event-visual"><image class="event-photo" src="{{item.photoUrl}}" mode="{{item.photoMode}}" binderror="photoFailed" data-id="{{item.id}}" aria-label="{{item.title + ' · ' + item.photoLabel}}"/><text class="event-photo-label">{{item.photoLabel}}</text></view><view wx:else class="date-stamp notice-stamp"><text class="stamp-month">{{item.stampYear}}</text><text class="stamp-notice">{{item.stampMonth}}</text><text class="stamp-year">日期待定</text></view><view class="event-card-info"><view class="local-card-title">{{item.title}}</view><view class="external-venue">{{item.venue || item.address}}</view><view class="notice-caption">具体日期、票务与携宠规则待公布</view></view></view><view class="event-card-bottom"><text class="external-ticket">{{item.dateLabel}}</text><text class="card-chevron">›</text></view></view>
     </view>
-    <view class="local-footnote">汇集全上海已收录的宠物活动，参与方式以主办方公告为准。</view>
+    <view class="local-footnote">点开活动查看票价、参与方式与携宠要求。</view>
   </block>
   <block wx:elif="{{tab === 'guides'}}">
-    <view wx:if="{{displayGuides.length}}" class="routes-heading"><view class="routes-title">{{displayGuides.length}} 条{{query ? '相关' : ''}}路线</view><view class="routes-copy">停留时间不含交通</view></view>
     <view wx:if="{{!displayGuides.length}}" class="local-empty"><view class="local-empty-title">{{query ? '暂时没有找到相关路线' : '出行路线整理中'}}</view><view class="local-empty-copy">{{query ? '试试路线名称或途经地点，换一个关键词。' : '核实沿途地点与携宠规则后，会在这里更新。'}}</view><button wx:if="{{query}}" class="empty-action" bindtap="clearSearch">清除搜索</button></view>
     <button wx:for="{{displayGuides}}" wx:for-item="guide" wx:key="id" class="route-card" data-id="{{guide.id}}" bindtap="openGuide" disabled="{{busy}}" hover-class="route-card-pressed" aria-label="{{'查看路线：' + guide.title + '，' + guide.duration + '，' + guide.petLabel}}">
-      <view wx:if="{{guide.petLabel}}" class="route-pet-rule"><image src="/assets/tab-community-active.png" class="route-pet-icon" mode="aspectFit" aria-hidden="true"/><text>{{guide.petLabel}}</text></view>
-      <view class="route-card-title">{{guide.title}}</view>
+      <view class="route-card-title"><text wx:if="{{guide.routeLabel}}" class="route-title-tag">{{guide.routeLabel}}</text><text class="route-title-name">{{guide.routeName}}</text></view>
       <view class="route-card-meta"><view wx:if="{{guide.duration}}" class="route-duration"><view class="route-clock" aria-hidden="true"></view><text>{{guide.duration}}</text></view><text class="route-stop-count">{{guide.stops.length}} 个停留点</text></view>
       <view wx:if="{{guide.stops.length}}" class="route-stops">
         <view wx:for="{{guide.stops}}" wx:for-item="stop" wx:for-index="stopIndex" wx:key="id" class="route-stop">
@@ -75,11 +66,11 @@
           <view class="route-stop-copy"><view class="route-stop-title">{{stop.title}}</view><view wx:if="{{stop.duration}}" class="route-stop-duration">{{stop.duration}}</view></view>
         </view>
       </view>
-      <view class="route-card-footer"><text>查看完整路线</text><view class="control-chevron" aria-hidden="true"></view></view>
+      <view class="route-card-footer"><text class="route-view-label">查看完整路线</text><view wx:if="{{guide.petLabel}}" class="route-pet-rule"><image src="/assets/tab-community-active.png" class="route-pet-icon" mode="aspectFit" aria-hidden="true"/><text>{{guide.petLabel}}</text></view><view class="control-chevron" aria-hidden="true"></view></view>
     </button>
     <view wx:if="{{displayGuides.length}}" class="route-notice">路线为编辑建议，未实地核验。停留时间为预计，地点间交通另计；请按当天开放、天气和体力调整。</view>
   </block>
-  <view class="nearby-utility-links"><button class="nearby-utility-link" bindtap="myPlaces"><view class="bookmark-symbol" aria-hidden="true"></view><text>收藏与到访</text><view class="control-chevron" aria-hidden="true"></view></button><button wx:if="{{!personalMode}}" class="nearby-utility-link nearby-contribute-link" bindtap="contribute"><view class="contribute-symbol" aria-hidden="true">+</view><view class="nearby-utility-copy"><view>推荐好去处</view><view class="nearby-utility-caption">推荐地点或活动，核实后收录</view></view><view class="control-chevron" aria-hidden="true"></view></button></view>
+  <view class="nearby-utility-links"><button class="nearby-utility-link" bindtap="myPlaces"><view class="bookmark-symbol" aria-hidden="true"></view><text>收藏与到访</text><view class="control-chevron" aria-hidden="true"></view></button></view>
   <view wx:if="{{!personalMode && isAdmin}}" class="nearby-admin-actions"><button class="btn btn-ghost admin-link" bindtap="managePlaces" aria-label="管理地点资料">地点管理</button></view>
 
   <view wx:if="{{controlsOpen && tab !== 'guides'}}" class="nearby-filter-layer browse-controls-layer">

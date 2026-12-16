@@ -10,7 +10,7 @@
   </view>
   <block wx:else>
     <view wx:if="{{personalMode || mode === 'demo'}}" class="demo-label">{{personalMode ? '仅自己可见 · 资料保存在当前设备' : '本机演示 · 资料只保存在当前设备'}}</view>
-    <view class="pet-form">
+    <view id="profile-pets" class="pet-form">
       <view class="row between pet-section-heading">
         <view class="section-title">我的动物伙伴</view>
         <button class="pet-add" bindtap="editPet" disabled="{{busy}}">＋ 添加宠物</button>
@@ -108,7 +108,7 @@
         </view>
       </view>
     </view>
-    <view class="profile-form card">
+    <view id="profile-personal" class="profile-form card">
       <view class="avatar-intro row">
         <image class="profile-avatar" src="{{avatar}}" mode="aspectFill"/>
         <view class="intro-copy">
@@ -139,7 +139,7 @@
         <view class="word-count">{{bio.length}} / 150</view>
       </view>
     </view>
-    <view wx:if="{{!personalMode}}" class="privacy-form card">
+    <view wx:if="{{!personalMode}}" id="profile-privacy" class="privacy-form card">
       <view class="section-title">主页介绍的公开范围</view>
       <view class="privacy-description">此开关控制主页中的简介与宠物详情，头像旁的宠物展示由上方独立设置。「私人生活片区」始终不公开；加入附近宠友时，可在下方另选「公开活动片区」。</view>
       <view class="privacy-options">

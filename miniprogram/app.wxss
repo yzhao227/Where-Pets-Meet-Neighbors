@@ -83,3 +83,6 @@ button.source-link{font-size:23rpx;line-height:1.8;padding:10rpx 0 0;color:#B847
 .community-page .empty .muted,.nearby-page .empty .muted,.messages-page .empty .muted{font-size:24rpx;line-height:1.8;max-width:540rpx;margin:0 auto;}
 .community-page .empty .btn{margin:22rpx auto 0;width:100%;max-width:440rpx;}
 .discovery-body .source-badge{max-width:100%;margin-top:10rpx;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+/* Reserve the custom action bar on the four main surfaces. */
+.page.community-page,.page.market-page,.page.messages-page,.page.me-page{padding-bottom:calc(140rpx + env(safe-area-inset-bottom))}

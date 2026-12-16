@@ -12,6 +12,6 @@ s.register({
   unbookmark(e) { return s.action(this, async () => { await s.api.call('bookmarkPost', { id: e.currentTarget.dataset.id, bookmark: false }); await this.refresh(); if (!this._closed) s.toast('已取消收藏'); }); },
   unfollow(e) { if (s.personalMode) return; return s.action(this, async () => { const account = this.data.items.find(item => item.id === e.currentTarget.dataset.id); if (!account) return; if (!await s.confirm('取消关注「' + account.nickname + '」？', '取消后，该账号的内容将不再出现在你的关注列表中。', '取消关注')) return; await s.api.call('followUser', { userId: account.id, follow: false }); await this.refresh(); if (!this._closed) s.toast('已取消关注'); }); },
   compose() { if (s.personalMode) s.go('/pages/compose/index'); },
-  explore() { if (s.personalMode && this.data.type === 'posts') return this.compose(); wx.switchTab({ url: this.data.type === 'events' ? '/pages/nearby/index' : '/pages/community/index' }); },
+  explore() { if (s.personalMode && this.data.type === 'posts') return this.compose(); wx.switchTab({ url: '/pages/community/index' }); },
   loadMore() { const type = this.data.type; if (type === 'circles') return; return s.more(this, { key: 'items', request: cursor => request(type, cursor), decorate: decorate(type) }); }
 });

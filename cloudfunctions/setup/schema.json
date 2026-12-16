@@ -1135,6 +1135,107 @@
           ]
         }
       ]
+    },
+    {
+      "name": "yb_market_listings",
+      "rules": {
+        "read": false,
+        "write": false
+      },
+      "indexes": [
+        {
+          "name": "market_listings_1",
+          "unique": false,
+          "keys": [
+            {
+              "field": "kind",
+              "direction": "asc"
+            },
+            {
+              "field": "status",
+              "direction": "asc"
+            },
+            {
+              "field": "_id",
+              "direction": "asc"
+            }
+          ]
+        },
+        {
+          "name": "market_listings_2",
+          "unique": false,
+          "keys": [
+            {
+              "field": "ownerId",
+              "direction": "asc"
+            },
+            {
+              "field": "_id",
+              "direction": "asc"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "yb_market_carers",
+      "rules": {
+        "read": false,
+        "write": false
+      },
+      "indexes": [
+        {
+          "name": "market_carers_1",
+          "unique": false,
+          "keys": [
+            {
+              "field": "status",
+              "direction": "asc"
+            },
+            {
+              "field": "_id",
+              "direction": "asc"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "yb_market_feedback",
+      "rules": {
+        "read": false,
+        "write": false
+      },
+      "indexes": [
+        {
+          "name": "market_feedback_1",
+          "unique": false,
+          "keys": [
+            {
+              "field": "status",
+              "direction": "asc"
+            },
+            {
+              "field": "_id",
+              "direction": "asc"
+            }
+          ]
+        },
+        {
+          "name": "market_feedback_2",
+          "unique": false,
+          "keys": [
+            {
+              "field": "userId",
+              "direction": "asc"
+            },
+            {
+              "field": "_id",
+              "direction": "asc"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

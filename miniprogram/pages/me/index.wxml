@@ -18,19 +18,13 @@
             <view class="profile-home">{{personalMode ? '我的私人资料' : '查看个人主页'}} <text>›</text></view>
           </view>
         </button>
-        <button class="edit-button" bindtap="editProfile">编辑资料</button>
+        <button class="edit-button" bindtap="editProfile" data-section="personal">编辑资料</button>
       </view>
       <view wx:if="{{user.bio}}" class="profile-bio">{{user.bio}}</view>
       <view wx:if="{{user.area}}" class="profile-location"><text>{{user.area}}</text><text class="private-label">仅自己可见</text></view>
-      <view class="stats">
-        <button class="stat" bindtap="records" data-type="posts"><view class="stat-number">{{stats.postCount || 0}}</view><view class="stat-label">{{personalMode ? '私人记录' : '我的分享'}}</view></button>
-        <button class="stat" bindtap="records" data-type="bookmarks"><view class="stat-number">{{stats.bookmarkCount || 0}}</view><view class="stat-label">我的收藏</view></button>
-        <button wx:if="{{!personalMode}}" class="stat" bindtap="records" data-type="following"><view class="stat-number">{{stats.followingCount || 0}}</view><view class="stat-label">我的关注</view></button>
-        <button wx:if="{{personalMode}}" class="stat" bindtap="editProfile"><view class="stat-number">{{user.pets.length || 0}}</view><view class="stat-label">动物伙伴</view></button>
-      </view>
     </view>
 
-    <button class="pet-entry {{user.pet ? 'has-pet' : 'pet-empty'}}" bindtap="editProfile" aria-label="{{user.pet ? '查看与编辑宠物资料，' + user.pet.name + '，' + petLabel : '添加宠物资料，选填'}}">
+    <button class="pet-entry {{user.pet ? 'has-pet' : 'pet-empty'}}" bindtap="editProfile" data-section="pets" aria-label="{{user.pet ? '查看与编辑宠物资料，' + user.pet.name + '，' + petLabel : '添加宠物资料，选填'}}">
       <view class="pet-portrait" aria-hidden="true">
         <image wx:if="{{user.pets[0].photo}}" class="my-pet-photo" src="{{user.pets[0].photo}}" mode="aspectFill"/>
         <view wx:else class="pet-photo-placeholder"><image class="pet-empty-mark" src="/assets/tab-community-active.png" mode="aspectFit"/><text wx:if="{{user.pet}}">暂无照片</text></view>
@@ -49,44 +43,45 @@
         </block>
       </view>
     </button>
-
-
-
+    <view class="group-heading">{{personalMode ? '我的记录' : '我的内容'}}</view>
     <view class="record-tools card">
+      <view class="stats">
+        <button class="stat" bindtap="records" data-type="posts"><view class="stat-number">{{stats.postCount || 0}}</view><view class="stat-label">{{personalMode ? '私人记录' : '我的分享'}}</view></button>
+        <button class="stat" bindtap="records" data-type="bookmarks"><view class="stat-number">{{stats.bookmarkCount || 0}}</view><view class="stat-label">我的收藏</view></button>
+        <button wx:if="{{!personalMode}}" class="stat" bindtap="records" data-type="following"><view class="stat-number">{{stats.followingCount || 0}}</view><view class="stat-label">我的关注</view></button>
+        <button wx:if="{{personalMode}}" class="stat" bindtap="editProfile" data-section="pets"><view class="stat-number">{{user.pets.length || 0}}</view><view class="stat-label">动物伙伴</view></button>
+      </view>
       <button class="draft-entry {{hasDraft ? 'has-draft' : ''}}" bindtap="openDraft" hover-class="me-pressed" aria-label="{{draftError ? '草稿箱，本机草稿暂时无法读取' : hasDraft ? '草稿箱，查看当前账号的本机草稿' : '草稿箱，记录新的日常'}}">
         <view class="draft-icon" aria-hidden="true"><image src="/assets/me/draft.svg" mode="aspectFit"/></view>
         <view class="entry-copy">
           <view class="entry-title">{{personalMode ? '随手记' : '草稿箱'}} <text wx:if="{{hasDraft}}" class="draft-badge">待完成</text></view>
-          <view class="entry-note {{draftError ? 'draft-error-note' : 'draft-preview'}}">{{draftError || (hasDraft ? draftPreview : '留住萌宠的新鲜事')}}</view>
+          <view class="entry-note {{draftError ? 'draft-error-note' : 'draft-preview'}}">{{draftError || (hasDraft ? draftPreview : '记录新的日常')}}</view>
           <view wx:if="{{hasDraft && !draftError}}" class="draft-private">仅保存在当前设备</view>
         </view>
         <text class="entry-arrow" aria-hidden="true">›</text>
       </button>
-      <view wx:if="{{!personalMode}}" class="quick-links">
-        <button class="quick-entry" bindtap="myPlaces" hover-class="me-pressed">
-          <image class="quick-icon" src="/assets/me/place.svg" mode="aspectFit" aria-hidden="true"/>
-          <text class="quick-title">我的地点</text><text class="quick-note">收藏与到访</text>
-        </button>
-        <button class="quick-entry" bindtap="records" data-type="events" hover-class="me-pressed">
-          <image class="quick-icon" src="/assets/me/calendar.svg" mode="aspectFit" aria-hidden="true"/>
-          <text class="quick-title">活动报名</text><text class="quick-note">{{stats.joinedEventCount || 0}} 个报名</text>
-        </button>
-        <button class="quick-entry" bindtap="exploreCircles" hover-class="me-pressed">
-          <image class="quick-icon" src="/assets/me/guide.svg" mode="aspectFit" aria-hidden="true"/>
-          <text class="quick-title">主题指南</text><text class="quick-note">按主题浏览</text>
-        </button>
-      </view>
-      <button wx:else class="personal-place-entry" bindtap="myPlaces" hover-class="me-pressed">
-        <image class="personal-place-icon" src="/assets/me/place.svg" mode="aspectFit" aria-hidden="true"/>
-        <view class="entry-copy"><view class="entry-title">我的地点</view><view class="entry-note">收藏想去的，记下去过的</view></view>
+    </view>
+
+    <view class="group-heading">{{personalMode ? '我的地点' : '我的参与'}}</view>
+    <view class="menu card participation-card">
+      <button wx:if="{{!personalMode}}" class="menu-item" bindtap="myMarket" hover-class="me-pressed">
+        <view class="entry-copy"><view class="entry-title">我的集市</view><view class="entry-note">发布、申请与回访</view></view>
         <text class="entry-arrow" aria-hidden="true">›</text>
+      </button>
+      <button class="menu-item" bindtap="myPlaces" hover-class="me-pressed">
+        <text class="entry-title">{{personalMode ? '收藏与到访' : '我的地点'}}</text>
+        <view class="entry-tail"><text wx:if="{{!personalMode}}">收藏与到访</text><text class="entry-arrow" aria-hidden="true">›</text></view>
+      </button>
+      <button wx:if="{{!personalMode}}" class="menu-item" bindtap="records" data-type="events" hover-class="me-pressed">
+        <text class="entry-title">活动报名</text>
+        <view class="entry-tail"><text>{{stats.joinedEventCount || 0}} 个站内报名</text><text class="entry-arrow" aria-hidden="true">›</text></view>
       </button>
     </view>
 
     <view class="group-heading">账号与隐私</view>
     <view class="menu card">
-      <button class="menu-item" bindtap="editProfile">
-        <view class="entry-copy"><view class="entry-title">{{personalMode ? '资料与宠物档案' : '资料与公开范围'}}</view><view class="entry-note">{{privacySummary}}</view></view>
+      <button class="menu-item" bindtap="editProfile" data-section="{{personalMode ? 'personal' : 'privacy'}}">
+        <view class="entry-copy"><view class="entry-title">{{personalMode ? '私人资料' : '资料公开范围'}}</view><view class="entry-note">{{privacySummary}}</view></view>
         <text class="entry-arrow" aria-hidden="true">›</text>
       </button>
       <button wx:if="{{!personalMode}}" class="menu-item" bindtap="registerIdentity">
@@ -97,8 +92,9 @@
       <button wx:if="{{!personalMode}}" class="menu-item private-library-entry" bindtap="privateLibrary"><view class="entry-copy"><view class="entry-title">本机私人资料</view><view class="entry-note">原个人版的日记、宠物与草稿</view></view><text class="entry-arrow" aria-hidden="true">›</text></button>
     </view>
 
-    <view class="group-heading">帮助与说明</view>
+    <view class="group-heading">{{personalMode ? '帮助与说明' : '帮助与指南'}}</view>
     <view class="menu card help-card">
+      <button wx:if="{{!personalMode}}" class="menu-item" bindtap="exploreCircles"><text class="entry-title">主题指南</text><view class="entry-tail"><text>按主题浏览</text><text class="entry-arrow" aria-hidden="true">›</text></view></button>
       <button class="menu-item" bindtap="help"><text class="entry-title">反馈与帮助</text><text class="entry-arrow" aria-hidden="true">›</text></button>
       <view class="policy-links"><button bindtap="terms">用户协议</button><button bindtap="privacy">资料与隐私说明</button></view>
     </view>
@@ -108,6 +104,7 @@
       <view wx:if="{{adminExpanded}}" class="admin-menu">
         <button class="menu-item" bindtap="manage"><text>活动管理</text><text class="entry-arrow" aria-hidden="true">›</text></button>
         <button class="menu-item" bindtap="managePlaces"><text>地点管理</text><text class="entry-arrow" aria-hidden="true">›</text></button>
+        <button class="menu-item" bindtap="reviewMarket"><text>集市审核</text><text class="entry-arrow">›</text></button>
         <button class="menu-item" bindtap="reviewSubmissions"><text>投稿审核</text><text class="entry-arrow" aria-hidden="true">›</text></button>
         <button class="menu-item" bindtap="moderation"><text>举报处理</text><text class="entry-arrow" aria-hidden="true">›</text></button>
         <button class="menu-item" bindtap="petStats"><text>宠物登记概况</text><text class="entry-arrow" aria-hidden="true">›</text></button>

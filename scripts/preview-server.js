@@ -35,7 +35,8 @@ function manifest() {
     const read = ext => fs.existsSync(base + ext) ? fs.readFileSync(base + ext, 'utf8') : '';
     pages[route] = { template: read('.wxml'), style: read('.wxss'), config: JSON.parse(read('.json') || '{}') };
   });
-  return JSON.stringify({ app, pages, style: fs.readFileSync(path.join(mini, 'app.wxss'), 'utf8') });
+  const customTabBar = app.tabBar.custom ? { template: fs.readFileSync(path.join(mini, 'custom-tab-bar/index.wxml'), 'utf8'), style: fs.readFileSync(path.join(mini, 'custom-tab-bar/index.wxss'), 'utf8') } : null;
+  return JSON.stringify({ app, pages, customTabBar, style: fs.readFileSync(path.join(mini, 'app.wxss'), 'utf8') });
 }
 function handleRequest(req, res) {
   const send = (code, content, type = 'text/plain; charset=utf-8') => {

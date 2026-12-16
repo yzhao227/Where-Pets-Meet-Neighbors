@@ -2,15 +2,132 @@
 <view class="page community-page">
   <view class="feed-navigation {{searchFocused || searchInput || query ? 'searching' : ''}}">
     <view class="feed-tabs"><button wx:for="{{feeds}}" wx:key="id" class="feed-tab {{feed === item.id ? 'selected' : ''}}" bindtap="selectFeed" data-id="{{item.id}}" aria-pressed="{{feed === item.id}}">{{item.name}}</button></view>
-    <view class="feed-actions">
+    <view wx:if="{{feed !== 'activities' && feed !== 'friends'}}" class="feed-actions">
       <view class="search-bar {{searchFocused || searchInput || query ? 'active' : ''}}">
         <button class="search-button" bindtap="search" aria-label="搜索"><view class="search-symbol" aria-hidden="true"></view></button>
         <input class="search-input" value="{{searchInput}}" focus="{{searchFocused}}" bindfocus="focusSearch" bindblur="blurSearch" bindinput="inputSearch" bindconfirm="search" confirm-type="search" maxlength="60" placeholder="{{searchFocused || searchInput || query ? (personalMode ? '搜索精选内容' : '搜索宠物日常') : '搜索'}}" placeholder-class="search-placeholder" aria-label="{{personalMode ? '搜索精选内容' : '搜索日常、问题或话题'}}"/>
         <button wx:if="{{searchInput}}" class="search-clear" bindtap="clearSearch" aria-label="清空搜索">×</button>
       </view>
-      <button wx:if="{{!personalMode}}" class="publish-shortcut" bindtap="compose" aria-label="发布分享"><text class="publish-label" aria-hidden="true">＋</text></button>
     </view>
   </view>
+
+<!-- FRIENDSHIP SURFACE START -->
+<view wx:if="{{feed === 'friends' && friendship}}" class="friendship-panel">
+<view class="pf-friend-page">
+  <view class="pf-friend-heading"><view><text class="pf-eyebrow">MEET A LITTLE FRIEND</text><text class="pf-friend-title">替它，认识新朋友</text></view><button class="pf-friends-entry" bindtap="friendshipShowMatches" disabled="{{friendship.loading || friendship.busy}}">新朋友<text wx:if="{{friendship.matches.length}}" class="pf-count">{{friendship.matches.length}}</text><text> ›</text></button></view>
+  <view wx:if="{{friendship.pets.length}}" class="pf-friend-toolbar"><button class="pf-pet-picker" bindtap="friendshipSelectPet" disabled="{{friendship.loading || friendship.busy}}"><image wx:if="{{friendship.own.photo}}" src="{{friendship.own.photo}}" mode="aspectFill"/><text>{{friendship.own.name || '选择宠物'}}</text><text class="pf-muted"> ▾</text></button><view class="pf-toolbar-right"><button bindtap="friendshipShowSettings" disabled="{{friendship.loading || friendship.busy}}">交友资料</button><button bindtap="friendshipShowFilters" disabled="{{friendship.loading || friendship.busy}}">筛选{{friendship.filterCount ? ' · '+friendship.filterCount : ''}}</button></view></view>
+  <view wx:if="{{friendship.loading}}" class="pf-friend-empty"><text class="pf-empty-title">正在寻找小伙伴…</text></view>
+  <view wx:elif="{{friendship.error}}" class="pf-friend-empty"><text class="pf-empty-title">暂时无法见面</text><text class="pf-empty-note">{{friendship.error}}</text><button class="pf-coral-button" bindtap="friendshipRefresh">重新加载</button></view>
+  <view wx:elif="{{!friendship.pets.length}}" class="pf-friend-empty"><view class="pf-empty-mark">♡</view><text class="pf-empty-title">小伙伴，先认识一下你</text><text class="pf-empty-note">添加爱宠的照片和名字，
+为它找到合拍的朋友。</text><button class="pf-coral-button" bindtap="friendshipEditPet">添加宠物资料</button></view>
+  <view wx:elif="{{!friendship.own.enabled || !friendship.own.version}}" class="pf-friend-empty"><view class="pf-empty-mark">♡</view><text class="pf-empty-title">{{friendship.own.name}}的交友卡，准备好了吗？</text><text class="pf-empty-note">由你决定公开哪些区域和相处偏好，
+开启后再遇见新朋友。</text><button class="pf-coral-button" bindtap="friendshipShowSettings">设置交友资料</button><button wx:if="{{!friendship.own.photo}}" class="pf-text-button" bindtap="friendshipEditPet">先添加一张宠物照片</button></view>
+  <block wx:else>
+    <view wx:if="{{friendship.card}}" class="pf-card-stage">
+      <view class="pf-card-shadow"></view>
+      <view class="pf-pet-card" style="transform:translateX({{friendship.dragX}}px) rotate({{friendship.dragAngle}}deg)" bindtouchstart="friendshipTouchStart" bindtouchmove="friendshipTouchMove" bindtouchend="friendshipTouchEnd" bindtouchcancel="friendshipTouchCancel" bindtap="friendshipShowDetails">
+        <view class="pf-pet-photo-wrap"><image class="pf-pet-photo" src="{{friendship.card.photo}}" mode="aspectFill" binderror="friendshipImageError"/><view wx:if="{{friendship.imageFailed}}" class="pf-photo-error">照片暂未加载</view><text class="pf-location-pill">{{friendship.card.city}}{{friendship.card.district ? ' · '+friendship.card.district : ''}}</text><view class="pf-photo-caption"><text class="pf-pet-name">{{friendship.card.name}}</text><text class="pf-pet-meta">{{friendship.card.ageLabel}} · {{friendship.card.breed || friendship.card.typeLabel}}</text></view><text wx:if="{{friendship.dragLabel}}" class="pf-swipe-stamp {{friendship.dragX > 0 ? 'pf-stamp-like' : 'pf-stamp-skip'}}">{{friendship.dragLabel}}</text></view>
+        <view class="pf-pet-card-info"><view class="pf-trait-row"><text class="pf-meeting-tag">{{friendship.card.meetingLabel}}</text><text wx:for="{{friendship.card.traits}}" wx:key="*this" class="pf-trait-tag">{{item}}</text></view><text class="pf-pet-note">{{friendship.card.note || '慢慢认识，从打个招呼开始。'}}</text><text class="pf-detail-hint">看看它的小档案 ›</text></view>
+      </view>
+    </view>
+    <view wx:else class="pf-friend-empty"><view class="pf-empty-mark">♡</view><text class="pf-empty-title">小伙伴会慢慢来到这里</text><text class="pf-empty-note">{{friendship.filterCount ? '暂时没有符合筛选条件的小伙伴，试试放宽条件。' : '还没有新的交友卡，过会儿再来看看吧。'}}</text><button class="pf-outline-button" bindtap="friendshipShowFilters">调整筛选</button></view>
+    <view class="pf-friend-actions"><button class="pf-decision pf-skip" bindtap="friendshipSkip" disabled="{{friendship.busy || !friendship.card}}" aria-label="暂时跳过"><text class="pf-action-symbol">×</text><text>暂时跳过</text></button><button class="pf-undo" bindtap="friendshipUndo" disabled="{{friendship.busy || !friendship.undoId}}" aria-label="撤回上一次选择"><text class="pf-undo-symbol">↶</text><text>撤回</text></button><button class="pf-decision pf-like" bindtap="friendshipLike" disabled="{{friendship.busy || !friendship.card}}" aria-label="想认识"><text class="pf-action-symbol">♡</text><text>想认识</text></button></view>
+    <text class="pf-swipe-hint">左滑跳过 · 右滑想认识 · 双方愿意再聊天</text>
+  </block>
+  <text class="pf-local-note">本机体验版 · 线上交友尚未开放</text>
+</view>
+<view wx:if="{{friendship.sheet}}" class="pf-friend-backdrop" bindtap="friendshipCloseSheet">
+  <view class="pf-friend-sheet" catchtap="friendshipNoop">
+    <view class="pf-sheet-header"><text>{{friendship.sheet==='settings' ? '交友资料' : friendship.sheet==='filters' ? '寻找合拍的小伙伴' : friendship.sheet==='matches' ? '互相想认识' : friendship.sheet==='matched' ? '它也想认识你！' : '认识一下它'}}</text><button bindtap="friendshipCloseSheet" disabled="{{friendship.busy}}" aria-label="关闭">×</button></view>
+    <scroll-view scroll-y class="pf-sheet-scroll {{friendship.sheet==='settings' || friendship.sheet==='filters' ? 'pf-sheet-scroll-form' : ''}}">
+      <block wx:if="{{friendship.sheet==='settings'}}">
+        <text class="pf-sheet-note">开启后公开这只宠物的照片、名字、品种、年龄，以及以下资料和主人昵称。不会展示住址或手机号。</text>
+        <button class="pf-consent-toggle {{friendship.draft.enabled ? 'pf-consent-on' : ''}}" bindtap="friendshipToggleEnabled" disabled="{{friendship.busy}}">{{friendship.draft.enabled ? '✓ 已开启交友资料' : '○ 尚未开启 · 点击开启'}}</button>
+        <text class="pf-field-label">公开城市 / 区域</text><view class="pf-area-fields"><input placeholder="城市，例如上海" value="{{friendship.draft.city}}" data-key="city" bindinput="friendshipChangeField" maxlength="20" disabled="{{friendship.busy}}"/><input placeholder="区域，例如闵行（选填）" value="{{friendship.draft.district}}" data-key="district" bindinput="friendshipChangeField" maxlength="20" disabled="{{friendship.busy}}"/></view>
+      </block>
+      <block wx:if="{{friendship.sheet==='settings' || friendship.sheet==='filters'}}">
+        <view wx:for="{{friendship.groups}}" wx:key="key" wx:for-item="group" class="option-group"><text class="pf-field-label">{{group.label}}</text><view class="pf-option-wrap"><button wx:for="{{group.choices}}" wx:key="value" class="pf-option {{item.selected ? 'pf-selected' : ''}}" data-key="{{group.key}}" data-value="{{item.value}}" bindtap="friendshipPickOption" disabled="{{friendship.busy}}">{{item.label}}</button></view></view>
+      </block>
+      <block wx:if="{{friendship.sheet==='settings'}}"><text class="pf-field-label">性格标签 · 最多4个</text><view class="pf-option-wrap"><button wx:for="{{friendship.traits}}" wx:key="label" class="pf-option {{item.selected ? 'pf-selected' : ''}}" data-value="{{item.label}}" bindtap="friendshipPickTrait" disabled="{{friendship.busy}}">{{item.label}}</button></view><text class="pf-field-label">一句话介绍</text><textarea value="{{friendship.draft.note}}" placeholder="喜欢怎样一起玩？不填写具体住址。" data-key="note" bindinput="friendshipChangeField" maxlength="120" disabled="{{friendship.busy}}"/><button class="pf-text-button" bindtap="friendshipEditPet" disabled="{{friendship.busy}}">修改宠物照片、名字与年龄 ›</button></block>
+      <block wx:if="{{friendship.sheet==='matches'}}"><text wx:if="{{!friendship.matches.length}}" class="pf-sheet-note">双方都选择「想认识」后，会出现在这里。</text><button wx:for="{{friendship.matches}}" wx:key="petId" class="pf-match-row" data-owner="{{item.ownerId}}" data-pet="{{item.petId}}" bindtap="friendshipChat" disabled="{{friendship.busy}}"><image src="{{item.photo}}" mode="aspectFill"/><view><text class="pf-match-name">{{item.name}}</text><text class="pf-muted">{{item.city}} · {{item.district}}</text></view><text class="pf-chat-label">打个招呼 ›</text></button></block>
+      <view wx:if="{{friendship.sheet==='matched'}}" class="pf-matched-panel"><image src="{{friendship.matched.photo}}" mode="aspectFill"/><text class="pf-empty-title">{{friendship.own.name}} × {{friendship.matched.name}}</text><text class="pf-sheet-note">从跟主人打个招呼开始，慢慢熟悉彼此。</text><button class="pf-coral-button" bindtap="friendshipChat" disabled="{{friendship.busy}}">跟主人聊聊</button><button class="pf-text-button" bindtap="friendshipCloseSheet" disabled="{{friendship.busy}}">继续看看</button></view>
+      <view wx:if="{{friendship.sheet==='details'}}" class="pf-detail-panel"><text class="pf-empty-title">{{friendship.card.name}} · {{friendship.card.ageLabel}}</text><text class="pf-sheet-note">{{friendship.card.city}} · {{friendship.card.district}}　{{friendship.card.breed || friendship.card.typeLabel}}</text><view class="pf-trait-row"><text class="pf-meeting-tag">{{friendship.card.meetingLabel}}</text><text wx:for="{{friendship.card.traits}}" wx:key="*this" class="pf-trait-tag">{{item}}</text></view><text class="pf-detail-note">{{friendship.card.note || '主人还没有填写介绍。'}}</text><text class="pf-sheet-note">主人：{{friendship.card.ownerName || '爱宠邻居'}}
+双方想认识后，就可以跟主人聊聊。</text></view>
+    </scroll-view>
+    <view wx:if="{{friendship.sheet==='settings' || friendship.sheet==='filters'}}" class="pf-sheet-footer"><button wx:if="{{friendship.sheet==='filters'}}" class="pf-text-button" bindtap="friendshipResetFilters">重置</button><button class="pf-coral-button" bindtap="friendshipSubmitSheet" disabled="{{friendship.busy}}" loading="{{friendship.busy}}">{{friendship.sheet==='settings' ? '保存资料' : '看看小伙伴'}}</button></view>
+  </view>
+</view>
+
+</view>
+<!-- FRIENDSHIP SURFACE END -->
+  <view wx:if="{{feed === 'activities' && calendar}}" class="calendar-panel">
+    <view class="cal-nearby-header">
+      <view class="calendar-toolbar"><view class="calendar-periods"><button class="calendar-period {{calendar.period === 'upcoming' ? 'cal-selected' : ''}}" data-id="upcoming" bindtap="calendarSelectPeriod" aria-pressed="{{calendar.period === 'upcoming'}}">近期活动</button><button class="calendar-period {{calendar.period === 'past' ? 'cal-selected' : ''}}" data-id="past" bindtap="calendarSelectPeriod" aria-pressed="{{calendar.period === 'past'}}">往期</button></view><view class="cal-nearby-nav-actions"><button class="cal-nearby-search-toggle" bindtap="calendarOpenSearch" aria-label="搜索活动"><view class="cal-search-symbol" aria-hidden="true"></view></button><button class="cal-nearby-controls-toggle" bindtap="calendarToggleControls" aria-label="筛选活动" aria-expanded="{{calendar.controlsOpen}}"><view class="cal-filter-symbol" aria-hidden="true"></view></button></view></view>
+    <view wx:if="{{calendar.searchOpen}}" class="cal-nearby-searchbar">
+      <view class="cal-local-search row"><view class="cal-search-symbol" aria-hidden="true"></view><input class="cal-local-search-input" value="{{calendar.searchText}}" focus="{{calendar.searchFocused}}" bindfocus="calendarFocusSearch" bindblur="calendarBlurSearch" bindinput="calendarInputSearch" bindconfirm="calendarSearch" confirm-type="search" maxlength="80" aria-label="搜索关键词" placeholder="{{calendar.tab === 'places' ? '搜公园、商圈、地点' : calendar.tab === 'activities' ? '搜活动、展览、场馆' : '搜索路线、途经地点'}}" placeholder-class="cal-search-placeholder"/><button wx:if="{{calendar.searchText}}" class="cal-local-search-clear" bindtap="calendarClearSearch" aria-label="清除搜索">×</button><button class="cal-local-search-button" bindtap="calendarSearch" aria-label="提交搜索">搜索</button></view><button class="cal-nearby-search-cancel" bindtap="calendarCancelSearch" aria-label="取消搜索">取消</button>
+    </view>
+    <view wx:if="{{calendar.referencePanel && calendar.tab !== 'guides'}}" class="cal-control-panel reference-panel"><view class="cal-panel-heading"><text>选择距离参照</text><button class="cal-panel-done" bindtap="calendarCloseReferencePanel">取消</button></view><picker range="{{calendar.referenceOptions}}" range-key="title" value="{{0}}" bindchange="calendarSelectKnownReference"><view class="cal-field-choice reference-picker">选择已核实的地点<text>⌄</text></view></picker><view class="cal-panel-note">选择出发参照点，不会当作你的实时位置。</view></view>
+    <view wx:if="{{calendar.reference && calendar.tab !== 'guides' && !calendar.filterOpen && !calendar.referencePanel}}" class="cal-distance-context"><button bindtap="calendarOpenReferenceMenu" disabled="{{calendar.busy}}">{{calendar.referenceText}} · 直线距离</button></view>
+    <view wx:if="{{calendar.distanceNote && calendar.tab !== 'guides'}}" class="cal-distance-note">{{calendar.distanceNote}}</view>
+  </view>
+  <view wx:if="{{calendar.placeServiceError}}" class="cal-place-service-note">{{calendar.placeServiceError}}</view>
+  <view wx:if="{{calendar.query}}" class="cal-local-search-summary"><text>“{{calendar.query}}”的搜索结果</text><button bindtap="calendarClearSearch">清除</button></view>
+
+    <view wx:if="{{calendar.period === 'past'}}" class="cal-history-note">以下活动已结束，举办规则仅供回顾。</view>
+    <view wx:if="{{calendar.externalItems.length === 0 && !(calendar.period === 'upcoming' && calendar.announcements.length)}}" class="cal-local-empty"><view class="cal-local-empty-title">{{calendar.query ? '暂时没有找到相关活动' : calendar.period === 'past' ? '还没有收录往期活动' : '暂无符合条件的活动'}}</view><view class="cal-local-empty-copy">{{calendar.query ? '试试活动名称、场馆，或换一个关键词。' : '有明确的时间和参与方式后，会在这里更新。'}}</view><button wx:if="{{calendar.query}}" class="cal-empty-action" bindtap="calendarClearSearch">清除搜索</button><button wx:elif="{{calendar.filterCount}}" class="cal-empty-action" bindtap="calendarResetCatalogueFilters">重置筛选</button><button wx:elif="{{calendar.period === 'upcoming' && calendar.hasHistory}}" class="cal-empty-action" data-id="past" bindtap="calendarSelectPeriod">看看往期活动</button></view>
+    <view wx:for="{{calendar.externalItems}}" wx:key="id" class="cal-local-card cal-external-card {{item.timeStatus === 'ended' ? 'cal-past-card' : ''}}" data-id="{{item.id}}" bindtap="calendarOpenLocal" aria-label="{{'查看活动：' + item.title + '，' + item.statusText}}">
+      <view class="cal-event-card-main">
+        <view class="cal-event-card-info">
+          <view class="cal-event-place"><text class="cal-event-district">{{item.district || item.city}}</text><text class="cal-event-place-name">{{item.eventPlace}}</text><text class="cal-event-place-arrow" aria-hidden="true">›</text></view>
+          <view class="cal-local-card-title">{{item.title}}</view>
+          <view class="cal-event-date-row"><text class="cal-event-date">{{item.eventListDate}}</text><text class="cal-external-status {{item.timeStatus === 'ended' ? 'cal-ended' : ''}}">{{item.statusText}}</text></view>
+        </view>
+        <view wx:if="{{item.photoUrl}}" class="cal-event-visual"><image class="cal-event-photo" src="{{item.photoUrl}}" mode="{{item.photoMode}}" binderror="calendarPhotoFailed" data-id="{{item.id}}" aria-label="{{item.title + ' · ' + item.photoLabel}}"/><text class="cal-event-photo-label">{{item.photoLabel}}</text></view>
+      </view>
+    </view>
+    <view wx:if="{{calendar.period === 'upcoming' && calendar.announcements.length}}" class="cal-announcements-section"><view class="cal-section-heading">值得期待<text>活动预告</text></view>
+      <view wx:for="{{calendar.announcements}}" wx:key="id" class="cal-local-card cal-announcement-card" data-id="{{item.id}}" bindtap="calendarOpenLocal"><view class="cal-event-card-main"><view wx:if="{{item.photoUrl}}" class="cal-event-visual"><image class="cal-event-photo" src="{{item.photoUrl}}" mode="{{item.photoMode}}" binderror="calendarPhotoFailed" data-id="{{item.id}}" aria-label="{{item.title + ' · ' + item.photoLabel}}"/><text class="cal-event-photo-label">{{item.photoLabel}}</text></view><view wx:else class="cal-date-stamp notice-stamp"><text class="cal-stamp-month">{{item.stampYear}}</text><text class="cal-stamp-notice">{{item.stampMonth}}</text><text class="cal-stamp-year">日期待定</text></view><view class="cal-event-card-info"><view class="cal-local-card-title">{{item.title}}</view><view class="cal-external-venue">{{item.venue || item.address}}</view><view class="cal-notice-caption">具体日期、票务与携宠规则待公布</view></view></view><view class="cal-event-card-bottom"><text class="cal-external-ticket">{{item.dateLabel}}</text><text class="cal-card-chevron">›</text></view></view>
+    </view>
+    <view class="cal-local-footnote">点开活动查看票价、参与方式与携宠要求。</view>
+  <view wx:if="{{calendar.controlsOpen && calendar.tab !== 'guides'}}" class="cal-nearby-filter-layer browse-controls-layer">
+    <view class="cal-filter-backdrop" aria-hidden="true" bindtap="calendarCloseControls" catchtouchmove="calendarStopPanelTap"></view>
+    <view class="cal-filter-sheet cal-browse-controls-sheet">
+      <view class="cal-sheet-handle"></view>
+      <view class="cal-browse-controls-heading"><button wx:if="{{calendar.dropdown}}" class="cal-controls-back" bindtap="calendarBackToControls" aria-label="返回筛选总览"><view class="cal-controls-back-icon" aria-hidden="true"></view></button><view class="cal-filter-sheet-title">{{calendar.dropdown ? calendar.dropdownTitle : calendar.tab === 'activities' ? '活动筛选与排序' : '地点筛选与排序'}}</view><button class="cal-sheet-close" bindtap="calendarCloseControls" aria-label="关闭筛选与排序">×</button></view>
+      <scroll-view wx:if="{{!calendar.dropdown}}" scroll-y="true" class="cal-browse-controls-scroll" show-scrollbar="{{false}}">
+        <view class="cal-browse-controls-content">
+          <button class="cal-browse-control-row" data-menu="region" bindtap="calendarOpenControl" disabled="{{calendar.busy}}"><text class="cal-browse-control-label">区域</text><text class="cal-browse-control-value">{{calendar.selectedArea && calendar.tab === 'places' ? calendar.districts[calendar.districtIndex] + ' · ' + calendar.selectedArea : calendar.districts[calendar.districtIndex]}}</text><view class="cal-control-chevron" aria-hidden="true"></view></button>
+            <button class="cal-browse-control-row" data-menu="sort" bindtap="calendarOpenControl" disabled="{{calendar.busy}}"><text class="cal-browse-control-label">排序方式</text><text class="cal-browse-control-value">{{calendar.sortOptions[calendar.sortIndex].name}}</text><view class="cal-control-chevron" aria-hidden="true"></view></button>
+            <button class="cal-browse-control-row" data-menu="play" bindtap="calendarOpenControl" disabled="{{calendar.busy}}"><text class="cal-browse-control-label">宠物玩法</text><text class="cal-browse-control-value">{{calendar.playTag === 'all' ? '全部玩法' : calendar.playOptions[calendar.playIndex].name}}</text><view class="cal-control-chevron" aria-hidden="true"></view></button>
+            <button class="cal-browse-control-row" bindtap="calendarOpenAdvancedFilters" disabled="{{calendar.busy}}"><text class="cal-browse-control-label">更多筛选</text><text class="cal-browse-control-value">{{calendar.filterCount ? '已选 ' + calendar.filterCount + ' 项' : calendar.tab === 'places' ? '携宠 · 费用 · 距离' : '日期 · 携宠 · 费用'}}</text><view class="cal-control-chevron" aria-hidden="true"></view></button>
+            <view wx:if="{{calendar.activeFilters.length}}" class="cal-selected-filter-track cal-controls-selected-filters"><button wx:for="{{calendar.activeFilters}}" wx:key="key" class="cal-selected-filter" data-key="{{item.key}}" bindtap="calendarRemoveFilter" aria-label="{{'移除筛选：' + item.label}}">{{item.label}}<text>×</text></button></view>
+          <view class="cal-browse-saved-links"><button class="cal-browse-saved-link" bindtap="calendarMyPlaces"><view class="cal-bookmark-symbol" aria-hidden="true"></view><text>收藏与到访</text><view class="cal-control-chevron" aria-hidden="true"></view></button></view>
+        </view>
+      </scroll-view>
+      <view wx:elif="{{calendar.dropdown === 'region' && calendar.tab === 'places'}}" class="cal-dropdown-region-columns">
+        <scroll-view scroll-y="true" class="cal-dropdown-region-groups" show-scrollbar="{{false}}"><button wx:for="{{calendar.regionGroups}}" wx:key="id" class="cal-dropdown-group {{item.selected ? 'cal-selected' : ''}}" data-id="{{item.id}}" bindtap="calendarSelectRegionGroup" aria-pressed="{{item.selected}}"><text>{{item.label}}</text></button></scroll-view>
+        <scroll-view scroll-y="true" class="cal-dropdown-region-items" show-scrollbar="{{false}}"><button wx:for="{{calendar.regionItems}}" wx:key="id" class="cal-dropdown-option {{item.selected ? 'cal-selected' : ''}}" data-id="{{item.id}}" bindtap="calendarChooseControlRegion" aria-pressed="{{item.selected}}"><view class="cal-dropdown-option-copy"><text>{{item.label}}</text><text wx:if="{{item.hint}}" class="cal-dropdown-option-hint">{{item.hint}}</text></view><view wx:if="{{item.selected}}" class="cal-dropdown-check" aria-hidden="true"></view></button></scroll-view>
+      </view>
+      <scroll-view wx:else scroll-y="true" class="cal-dropdown-options" style="height:{{calendar.dropdownItems.length * 100 > 540 ? 540 : calendar.dropdownItems.length * 100}}rpx;" show-scrollbar="{{false}}"><button wx:for="{{calendar.dropdownItems}}" wx:key="id" class="cal-dropdown-option {{item.selected ? 'cal-selected' : ''}}" data-id="{{item.id}}" bindtap="calendarChooseControlItem" aria-pressed="{{item.selected}}"><view class="cal-dropdown-option-copy"><text>{{item.label}}</text><text wx:if="{{item.hint}}" class="cal-dropdown-option-hint">{{item.hint}}</text></view><view wx:if="{{item.selected}}" class="cal-dropdown-check" aria-hidden="true"></view></button></scroll-view>
+    </view>
+  </view>
+  <view wx:if="{{calendar.filterOpen && calendar.tab !== 'guides'}}" class="cal-nearby-filter-layer">
+    <view class="cal-filter-backdrop" aria-hidden="true" bindtap="calendarToggleFilters" catchtouchmove="calendarStopPanelTap"></view>
+    <view class="cal-filter-sheet">
+      <view class="cal-sheet-handle"></view><view class="cal-filter-sheet-heading"><view><view class="cal-filter-sheet-title">{{calendar.tab === 'places' ? '适合它的好去处' : '筛选活动'}}</view><view class="cal-filter-sheet-subtitle">组合条件，找到更合适的选择</view></view><button class="cal-sheet-close" bindtap="calendarToggleFilters" aria-label="关闭筛选">×</button></view>
+      <scroll-view scroll-y="true" class="cal-filter-sheet-scroll">
+        <view class="cal-filter-groups">
+          <view wx:for="{{calendar.draftGroups}}" wx:key="key" wx:for-item="group" class="cal-filter-group"><view class="cal-filter-group-title">{{group.title}}</view><view class="cal-filter-group-options"><button wx:for="{{group.choices}}" wx:key="id" wx:for-item="option" class="cal-filter-choice {{option.selected ? 'cal-selected' : ''}}" disabled="{{option.disabled}}" data-key="{{group.key}}" data-value="{{option.id}}" aria-label="{{option.name}}" aria-pressed="{{option.selected}}" bindtap="calendarSelectDraftFilter"><text>{{option.name}}</text><text wx:if="{{option.count !== null}}" class="cal-choice-count">{{option.count}}</text></button></view></view>
+          <button class="cal-reference-button cal-filter-reference" bindtap="calendarOpenReferenceMenu" disabled="{{calendar.busy}}"><view><view class="field-caption">距离参照</view><view class="cal-reference-value">{{calendar.referenceText}}</view></view><text>⌄</text></button>
+          <view class="cal-panel-note">{{calendar.reference ? '缺少坐标的地点不参与距离范围筛选。' : '选择距离参照后，可筛选1—10km内的地点。'}} 举办日期不代表全天开放，费用与携宠条件以详情为准。</view>
+        </view>
+      </scroll-view>
+      <view class="cal-filter-sheet-footer"><button class="cal-filter-reset" bindtap="calendarResetDraftFilters">重置</button><button class="cal-filter-apply" bindtap="calendarApplyFilters">{{'查看 ' + calendar.draftCount + ' 条结果'}}</button></view>
+    </view>
+  </view>
+
+  </view>
+  <block wx:if="{{feed !== 'activities' && feed !== 'friends'}}">
   <view class="browse-tools">
     <button class="browse-tool {{animalFiltersOpen || animalType || excludedAnimalTypes.length ? 'active' : ''}}" bindtap="toggleAnimalFilters" aria-label="{{animalFilterLabel}}" aria-expanded="{{animalFiltersOpen}}">
       <view class="filter-symbol" aria-hidden="true"><view></view><view></view></view>
@@ -22,10 +139,10 @@
       <view wx:if="{{topic}}" class="filter-dot" aria-hidden="true"></view>
     </button>
   </view>
-  <scroll-view wx:if="{{topicsOpen}}" scroll-x="true" class="topic-scroll"><view class="topic-track"><button class="topic-chip {{topic === '' ? 'chosen' : ''}}" bindtap="selectTopic" data-topic="" aria-pressed="{{topic === ''}}">全部话题</button><button wx:for="{{topics}}" wx:key="*this" class="topic-chip {{topic === item ? 'chosen' : ''}}" bindtap="selectTopic" data-topic="{{item}}" aria-pressed="{{topic === item}}"># {{item}}</button></view></scroll-view>
+  <view wx:if="{{topicsOpen}}" class="topic-scroll"><view class="topic-track"><button class="topic-chip {{topic === '' ? 'chosen' : ''}}" bindtap="selectTopic" data-topic="" aria-pressed="{{topic === ''}}">全部话题</button><button wx:for="{{topics}}" wx:key="*this" class="topic-chip {{topic === item ? 'chosen' : ''}}" bindtap="selectTopic" data-topic="{{item}}" aria-pressed="{{topic === item}}"># {{item}}</button></view></view>
   <view wx:if="{{query}}" class="search-result row between"><text>与「{{query}}」相关的{{personalMode ? '内容' : '分享'}}</text><button class="search-result-clear" bindtap="clearSearch">清除 ×</button></view>
   <view wx:if="{{loading}}" class="loading">正在加载新鲜内容…</view><view wx:elif="{{error}}" class="error-box"><text>{{error}}</text><button class="btn btn-secondary" bindtap="refresh">重新加载</button></view>
-  <view wx:elif="{{posts.length === 0}}" class="empty {{nextCursor ? 'empty-continuable' : ''}}"><image class="empty-art" src="/assets/empty-community.png" mode="aspectFit"/><view class="empty-title">{{personalMode ? '还没有找到相关内容' : nextCursor ? '这一批还没有相关分享' : query || topic || animalType || excludedAnimalTypes.length ? '还没有找到相关分享' : feed === 'following' ? '关注作者，留住想看的内容' : '从你的第一份分享开始'}}</view><view class="muted">{{personalMode ? '换个关键词，或看看其他动物的精选内容。' : nextCursor ? '还可以继续查找后面的分享。' : feed === 'following' ? '点进喜欢的作者主页，关注后就在这里相遇。' : '分享一个问题、一张照片，让共同的喜欢被看见。'}}</view><button wx:if="{{query || topic || animalType || feed !== 'discover' || selectedCircle}}" class="btn btn-secondary" bindtap="resetFilters">{{personalMode ? '查看全部内容' : '查看全部分享'}}</button><button wx:if="{{!personalMode}}" class="btn btn-primary" bindtap="compose">＋ 分享我的日常</button></view>
+  <view wx:elif="{{posts.length === 0}}" class="empty {{nextCursor ? 'empty-continuable' : ''}}"><image class="empty-art" src="/assets/empty-community.png" mode="aspectFit"/><view class="empty-title">{{personalMode ? '还没有找到相关内容' : nextCursor ? '这一批还没有相关分享' : query || topic || animalType || excludedAnimalTypes.length ? '还没有找到相关分享' : feed === 'following' ? '关注作者，留住想看的内容' : '从你的第一份分享开始'}}</view><view class="muted">{{personalMode ? '换个关键词，或看看其他动物的精选内容。' : nextCursor ? '还可以继续查找后面的分享。' : feed === 'following' ? '点进喜欢的作者主页，关注后就在这里相遇。' : '分享一个问题、一张照片，让共同的喜欢被看见。'}}</view><button wx:if="{{query || topic || animalType || feed !== 'discover' || selectedCircle}}" class="btn btn-secondary" bindtap="resetFilters">{{personalMode ? '查看全部内容' : '查看全部分享'}}</button><text wx:if="{{!personalMode}}" class="muted">点击底部加号，分享你的第一份日常。</text></view>
   <view wx:else class="discovery-grid">
     <view wx:for="{{postColumns}}" wx:for-item="column" wx:key="id" class="discovery-column">
       <view wx:for="{{column.posts}}" wx:key="id" class="discovery-card" aria-role="button" bindtap="openPost" data-id="{{item.id}}" aria-label="查看内容：{{item.displayTitle}}">
@@ -55,6 +172,7 @@
     </view>
   </view>
   <view wx:if="{{nextCursor && !loading}}" class="feed-load-state"><view wx:if="{{moreBusy || waitingForCovers}}" class="feed-loading-spinner" role="status" aria-label="{{waitingForCovers ? '图片加载中' : '正在加载更多'}}"></view></view>
+  </block>
 </view>
 <view wx:if="{{animalFiltersOpen}}" class="community-filter-layer" catchtouchmove="stopTouch">
   <view class="filter-mask" bindtap="closeAnimalFilters" aria-label="收起动物筛选"></view>

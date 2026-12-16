@@ -3,9 +3,10 @@
   'use strict';
   const pageRoot=document.getElementById('mini-page');
   const overlay=document.getElementById('overlay');
-  const moduleCache={};const definitions={};const tabs={};const badges={};
+  const moduleCache={};const definitions={};const components={};let customBar=null,customBarRenderQueued=false;const tabs={};const badges={};
   let registering='',app=null,manifest=null,stack=[],current=null,renderQueued=false,toastTimer=null;
   let pointerRenderHeld=false,pointerRenderTimer=null;
+  let composingInput=null;
   const clone=value=>JSON.parse(JSON.stringify(value));
   const notifyFailure=error=>{console.error(error);toast(error.message||'操作未完成');};
   function asset(value){return value||'';}
@@ -24,6 +25,7 @@
   }
   window.Page=definition=>{definitions[registering]=definition;};
   window.App=definition=>{app=definition;};
+  window.Component=definition=>{components[registering]=definition;};
   window.getApp=()=>app;
   window.getCurrentPages=()=>stack.slice();
   function result(options,value,success=true){
@@ -164,6 +166,7 @@
     const page={route,options:query,data:clone(def.data||{}),title:(manifest.pages[route].config||{}).navigationBarTitleText||'有宠有邻'};
     Object.keys(def).forEach(key=>{if(key!=='data')page[key]=typeof def[key]==='function'?def[key].bind(page):def[key];});
     page.setData=(values,callback)=>{Object.entries(values).forEach(([key,value])=>patchData(page.data,key,value));if(page===current)scheduleRender();if(callback)queueMicrotask(callback);};
+    page.getTabBar=()=>typeof customBar==='undefined'?null:customBar;
     return page;
   }
   function isTab(route){return manifest.app.tabBar.list.some(item=>item.pagePath===route);}
@@ -193,8 +196,8 @@
   function nativeBack(){
     // Returning from a same-tab map/article can reload a detail directly. Keep
     // its exit available without persisting or reconstructing the old stack.
-    const nearby=/^pages\/(?:local-detail|places|places-manage|event|web)\/index$/.test(current&&current.route||'');
-    return window.wx.navigateBack({fail:()=>window.wx.switchTab({url:nearby?'/pages/nearby/index':'/pages/community/index'})});
+    const market=/^market\/pages\//.test(current&&current.route||'');
+    return window.wx.navigateBack({fail:()=>window.wx.switchTab({url:market?'/pages/market/index':'/pages/community/index'})});
   }
   const expressionCache=new Map();
   function evaluate(expression,scope){
@@ -304,17 +307,43 @@
       const value=interpolate(node.getAttribute('value')||'',scope);el.value=value==null?'':String(value);
       if(native==='textarea'&&node.hasAttribute('auto-height')){el.rows=1;el.dataset.autoHeight='true';}
       const type=node.getAttribute('type');if(native==='input')el.type=type==='digit'?'number':type==='number'?'number':type||'text';
-      el.addEventListener('input',event=>{const method=node.getAttribute('bindinput')||node.getAttribute('bind:input');if(method)handle(page,method,el,{value:el.value,cursor:el.selectionStart},event);});
+      let lastInputValue=el.value,compositionCommit=null;
+      const beginComposition=()=>{if(el._previewRetired)return;el._previewComposing=true;compositionCommit=null;composingInput={page,element:el};};
+      const dispatchInput=event=>{
+        lastInputValue=el.value;
+        const method=node.getAttribute('bindinput')||node.getAttribute('bind:input');
+        if(method)handle(page,method,el,{value:el.value,cursor:el.selectionStart},{type:'input',target:el,stopPropagation:()=>event.stopPropagation()});
+      };
+      const finishComposition=event=>{
+        if(el._previewRetired||!el._previewComposing)return;
+        el._previewComposing=false;
+        if(composingInput&&composingInput.element===el)composingInput=null;
+        // Engines differ on whether the final input precedes compositionend.
+        // Commit the actual field value once, including a cancelled preedit.
+        if(lastInputValue!==el.value)dispatchInput(event);
+        compositionCommit=el.value;
+        if(renderQueued)queueMicrotask(flushRender);
+      };
+      el.addEventListener('compositionstart',beginComposition);
+      el.addEventListener('compositionend',finishComposition);
+      el.addEventListener('input',event=>{
+        if(el._previewRetired)return;
+        if(event.isComposing&&!el._previewComposing)beginComposition();
+        const duplicate=compositionCommit!==null&&compositionCommit===el.value;
+        compositionCommit=null;
+        if(!duplicate)dispatchInput(event);
+      });
       if(node.hasAttribute('focus')){const focus=interpolate(node.getAttribute('focus'),scope);el._previewFocusRequested=focus===''||focus===true||focus==='true';}
       for(const type of ['focus','blur'])el.addEventListener(type,event=>{
         if(el._previewRestoringFocus||el._previewRetired)return;
+        if(type==='blur')finishComposition(event);
         const method=node.getAttribute('bind'+type)||node.getAttribute('bind:'+type);if(method)handle(page,method,el,{value:el.value,height:0},event);
         // The desktop preview has no native on-screen keyboard. Report its
         // actual zero height rather than reserving a simulated keyboard gap.
         const keyboard=node.getAttribute('bindkeyboardheightchange')||node.getAttribute('bind:keyboardheightchange');if(keyboard)handle(page,keyboard,el,{height:0,duration:0},event);
       });
       const confirm=node.getAttribute('bindconfirm')||node.getAttribute('bind:confirm');
-      if(confirm)el.addEventListener('keydown',event=>{if(event.key==='Enter'&&native==='input'){event.preventDefault();handle(page,confirm,el,{value:el.value},event);}});
+      if(confirm)el.addEventListener('keydown',event=>{if(event.key==='Enter'&&native==='input'&&!event.isComposing&&!el._previewComposing&&event.keyCode!==229){event.preventDefault();handle(page,confirm,el,{value:el.value},event);}});
     }
     if(native==='switch'){
       el.type='checkbox';el.classList.add('mp-switch');el.setAttribute('role','switch');
@@ -324,10 +353,28 @@
     if(native==='picker'){
       el.classList.add('mp-picker');renderChildren(node.childNodes,el,scope,page,path);
       const mode=node.getAttribute('mode')||'selector';const control=document.createElement(mode==='date'||mode==='time'?'input':'select');control.className='mp-picker-control';control.dataset.previewKey=path+'-picker';
-      if(mode==='date'||mode==='time'){control.type=mode;control.value=String(interpolate(node.getAttribute('value')||'',scope)||'');const start=node.getAttribute('start'),end=node.getAttribute('end');if(start)control.min=interpolate(start,scope);if(end)control.max=interpolate(end,scope);}
+      if(mode==='date'||mode==='time'){
+        control.type=mode;control.value=String(interpolate(node.getAttribute('value')||'',scope)||'');const start=node.getAttribute('start'),end=node.getAttribute('end');if(start)control.min=interpolate(start,scope);if(end)control.max=interpolate(end,scope);
+        // Keep the native input and its calendar icon visible as a fallback;
+        // clicking the input body otherwise only focuses a date segment.
+        el.classList.add('mp-picker-temporal');control.classList.add('input');
+        for(const child of el.childNodes)if(child.nodeType===1)child.setAttribute('aria-hidden','true');
+        const openPicker=()=>{
+          if(control.disabled||control._previewRetired||typeof control.showPicker!=='function')return;
+          try{control.showPicker();}
+          catch(error){console.warn('预览日期弹窗不可用，可使用原生输入框或日历图标。',error);}
+        };
+        control.addEventListener('click',openPicker);
+        control.addEventListener('keydown',event=>{if((event.key==='Enter'||event.key===' ')&&typeof control.showPicker==='function'&&!control.disabled&&!control._previewRetired){event.preventDefault();openPicker();}});
+      }
       else {const range=interpolate(node.getAttribute('range')||'{{[]}}',scope)||[];const key=node.getAttribute('range-key');range.forEach((item,index)=>{const option=document.createElement('option');option.value=String(index);option.textContent=key?item[key]:String(item);control.append(option);});control.value=String(interpolate(node.getAttribute('value')||'0',scope)||0);}
-      control.setAttribute('aria-label',el.textContent.trim()||'选择');control.disabled=!!el.disabled;control.onchange=event=>{const method=node.getAttribute('bindchange')||node.getAttribute('bind:change');if(method)handle(page,method,el,{value:mode==='selector'?Number(control.value):control.value},event);};el.append(control);
+      control.setAttribute('aria-label',el.textContent.trim()||'选择');control.disabled=!!el.disabled;control.onchange=event=>{if(control.disabled||control._previewRetired)return;const method=node.getAttribute('bindchange')||node.getAttribute('bind:change');if(method)handle(page,method,el,{value:mode==='selector'?Number(control.value):control.value},event);};el.append(control);
     } else if(!['image','input','textarea','switch'].includes(native))renderChildren(node.childNodes,el,scope,page,path);
+    if(node.hasAttribute('bindtouchstart')){
+      el.dataset.nativeTouch='true';
+      el._nativeTouch={};
+      for(const phase of ['start','move','end','cancel'])el._nativeTouch[phase]=node.getAttribute('bindtouch'+phase);
+    }
     const tap=node.getAttribute('bindtap')||node.getAttribute('bind:tap');const catchTap=node.getAttribute('catchtap')||node.getAttribute('catch:tap');
     if(tap||catchTap){if(!previousImage)el.addEventListener('click',event=>handle(page,catchTap||tap,el,{},event,!!catchTap));if(native!=='button'&&native!=='input'&&native!=='textarea'&&native!=='picker'){el.setAttribute('role','button');el.tabIndex=0;if(!previousImage)el.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();el.click();}});}}
     if(native==='navigator')el.onclick=event=>{event.preventDefault();wx.navigateTo({url:interpolate(node.getAttribute('url')||'',scope)});};
@@ -335,25 +382,57 @@
   }
   function rpx(css){return css.replace(/(-?\d*\.?\d+)rpx\b/g,'calc($1 * var(--rpx))');}
   const styleCache=new Map();
-  function nativeCss(css){
-    if(styleCache.has(css))return styleCache.get(css);
+  function nativeCss(css,scope='#mini-page'){
+    const cacheKey=scope+'|'+css;
+    if(styleCache.has(cacheKey))return styleCache.get(cacheKey);
     let translated=rpx(css);
     for(const [tags,to] of [['view|scroll-view|picker','div'],['text','span'],['image','img']]){
       translated=translated.replace(new RegExp('(^|[\\s,>+~])('+tags+')(?=\\s|[,{:.>+~]|\\[)','g'),'$1'+to);
     }
     const sheet=new CSSStyleSheet();sheet.replaceSync(translated);
     const scopeRule=rule=>{
-      if(rule.type===1){const selectors=rule.selectorText.split(',').map(value=>{const s=value.trim();return s==='page'?'#mini-page':s.startsWith('page ')?'#mini-page'+s.slice(4):'#mini-page '+s;});return selectors.join(',')+'{'+rule.style.cssText+'}';}
+      if(rule.type===1){const selectors=rule.selectorText.split(',').map(value=>{const s=value.trim();return s==='page'||s===':host'?scope:s.startsWith('page ')?scope+s.slice(4):scope+' '+s;});return selectors.join(',')+'{'+rule.style.cssText+'}';}
       if(rule.type===4||rule.type===12)return rule.cssText.slice(0,rule.cssText.indexOf('{')+1)+Array.from(rule.cssRules).map(scopeRule).join('')+'}';
       return rule.cssText;
     };
-    const result=Array.from(sheet.cssRules).map(scopeRule).join('');styleCache.set(css,result);return result;
+    const result=Array.from(sheet.cssRules).map(scopeRule).join('');styleCache.set(cacheKey,result);return result;
+  }
+  // Patch only the small custom bar. Retaining nodes lets native CSS
+  // transitions run and keeps keyboard focus while the menu animates.
+  function patchBarChildren(parent,nextParent){
+    const nextChildren=Array.from(nextParent.childNodes);
+    for(let i=0;i<nextChildren.length;i++){
+      const next=nextChildren[i],old=parent.childNodes[i];
+      if(!old){parent.append(next);continue;}
+      if(old.nodeType!==next.nodeType||old.nodeName!==next.nodeName||old.nodeType===1&&old.dataset.previewKey!==next.dataset.previewKey){old.replaceWith(next);continue;}
+      if(old.nodeType===3){if(old.textContent!==next.textContent)old.textContent=next.textContent;continue;}
+      for(const attr of Array.from(old.attributes))if(!next.hasAttribute(attr.name))old.removeAttribute(attr.name);
+      for(const attr of Array.from(next.attributes))if(old.getAttribute(attr.name)!==attr.value)old.setAttribute(attr.name,attr.value);
+      patchBarChildren(old,next);
+    }
+    while(parent.childNodes.length>nextChildren.length)parent.lastChild.remove();
   }
   function renderTabs(){
-    if(!manifest||!current)return;const nav=document.getElementById('native-tabs');nav.hidden=!isTab(current.route);nav.replaceChildren();
+    if(!manifest||!current)return;const nav=document.getElementById('native-tabs');nav.hidden=!isTab(current.route);
+    if(customBar){
+      nav.classList.add('is-custom');
+      if(nav.hidden){if(customBar.data.visible)customBar.closePublish(true);document.getElementById('device').classList.remove('publish-menu-open');pageRoot.inert=false;nav._customData=null;return;}
+      // Keep the existing component DOM during unrelated feed updates. Opening
+      // the action menu never rerenders the page or changes its scroll position.
+      if(nav._customData===customBar.data)return;
+      nav._customData=customBar.data;
+      const fragment=document.createDocumentFragment();const template=makeTemplate(manifest.customTabBar.template);
+      renderChildren(template.childNodes,fragment,customBar.data,customBar,'bar');patchBarChildren(nav,fragment);
+      document.getElementById('device').classList.toggle('publish-menu-open',customBar.data.visible);
+      pageRoot.inert=customBar.data.visible;
+      return;
+    }
+    nav.replaceChildren();
     manifest.app.tabBar.list.forEach((item,index)=>{const active=current.route===item.pagePath;const button=document.createElement('button');button.className=active?'is-active':'';if(active)button.setAttribute('aria-current','page');const img=document.createElement('img');img.src='/'+(active?item.selectedIconPath:item.iconPath);img.alt='';const label=document.createElement('span');label.textContent=item.text;button.append(img,label);if(badges[index]){const badge=document.createElement('span');badge.className='tab-badge';badge.textContent=badges[index];button.append(badge);}button.onclick=()=>navigate('/'+item.pagePath,true);nav.append(button);});
   }
-  function flushRender(){if(!renderQueued||pointerRenderHeld)return;renderQueued=false;render();}
+  // Restoring focus cannot restore an OS IME session after DOM replacement.
+  // Keep the composing field mounted until its candidate is committed.
+  function flushRender(){if(!renderQueued||pointerRenderHeld||composingInput&&composingInput.page===current&&pageRoot.contains(composingInput.element))return;renderQueued=false;render();}
   function scheduleRender(){if(renderQueued)return;renderQueued=true;queueMicrotask(flushRender);}
   function installInputClickGuard(){
     const release=()=>{clearTimeout(pointerRenderTimer);pointerRenderTimer=null;pointerRenderHeld=false;if(renderQueued)queueMicrotask(flushRender);};
@@ -397,6 +476,7 @@
     // Those retired nodes must never turn DOM replacement into a keyboard
     // change that schedules another render and starts the same cycle again.
     const retired=Array.from(pageRoot.querySelectorAll('input,textarea'));
+    if(composingInput&&retired.includes(composingInput.element))composingInput=null;
     retired.forEach(el=>{el._previewRetired=true;});
     try{pageRoot.replaceChildren(fragment);}
     catch(error){retired.forEach(el=>{el._previewRetired=false;});throw error;}
@@ -472,14 +552,55 @@
     pageRoot.addEventListener('dragstart',event=>{if(gesture)event.preventDefault();});
     pageRoot.addEventListener('click',event=>{if(Date.now()<suppressClickUntil){event.preventDefault();event.stopPropagation();suppressClickUntil=0;}},true);
   }
+  // Delegate pointer gestures so setData may replace the card DOM mid-swipe.
+  // touch-action: pan-y leaves vertical scrolling to the browser (pointercancel).
+  function installNativeTouch(){
+    let gesture=null;
+    const send=(phase,event)=>{
+      const g=gesture;if(!g)return;
+      if(g.page!==current||g.page._hidden||g.page._closed){gesture=null;return;}
+      const method=g.methods[phase];
+      if(method){const point={clientX:event.clientX,clientY:event.clientY,identifier:event.pointerId};invoke(g.page,method,{type:'touch'+phase,currentTarget:{dataset:g.dataset},target:{dataset:g.dataset},touches:phase==='end'||phase==='cancel'?[]:[point],changedTouches:[point]});}
+    };
+    pageRoot.addEventListener('pointerdown',event=>{
+      const element=event.target.closest('[data-native-touch]');
+      if(!element||event.button!==0)return;
+      if(gesture){send('cancel',event);gesture=null;return;}
+      gesture={page:current,id:event.pointerId,methods:element._nativeTouch,dataset:{...element.dataset}};send('start',event);
+    });
+    window.addEventListener('pointermove',event=>{if(gesture&&gesture.id===event.pointerId)send('move',event);});
+    window.addEventListener('pointerup',event=>{if(gesture&&gesture.id===event.pointerId){send('end',event);gesture=null;}});
+    window.addEventListener('pointercancel',event=>{if(gesture&&gesture.id===event.pointerId){send('cancel',event);gesture=null;}});
+    window.addEventListener('blur',()=>{if(gesture){send('cancel',{clientX:0,clientY:0,pointerId:gesture.id});gesture=null;}});
+    pageRoot.addEventListener('dragstart',event=>{if(gesture)event.preventDefault();});
+  }
+  function setupCustomTabBar(){
+    if(!manifest.app.tabBar.custom)return;
+    if(!manifest.customTabBar)throw new Error('预览服务需要重新启动以加载自定义底栏');
+    requireModule('custom-tab-bar/index.js');const definition=components['custom-tab-bar/index'];
+    if(!definition)throw new Error('自定义底栏未注册');
+    customBar={data:clone(definition.data),route:'custom-tab-bar/index',...definition.methods};
+    customBar.setData=(values,callback)=>{
+      customBar.data={...customBar.data,...values};
+      if(!customBarRenderQueued){customBarRenderQueued=true;queueMicrotask(()=>{customBarRenderQueued=false;renderTabs();});}
+      if(callback)queueMicrotask(callback);
+    };
+    const style=document.createElement('style');style.textContent=nativeCss(manifest.customTabBar.style,'#native-tabs');document.head.append(style);
+    document.getElementById('device').classList.add('has-custom-tabbar');
+    definition.lifetimes.attached.call(customBar);
+    window.addEventListener('pagehide',()=>customBar.closePublish(true));
+    document.addEventListener('keydown',event=>{if(event.key==='Escape'&&customBar.data.visible){event.preventDefault();customBar.closePublish();}});
+  }
   async function start(){
     manifest=await fetch('/__manifest.json').then(res=>res.json());document.getElementById('mini-global-style').textContent=nativeCss(manifest.style);
     const size=()=>{document.documentElement.style.setProperty('--rpx',document.getElementById('device').clientWidth/750+'px');};new ResizeObserver(size).observe(document.getElementById('device'));size();
     requireModule('app.js');if(app&&app.onLaunch)app.onLaunch();
+    setupCustomTabBar();
     document.getElementById('native-back').onclick=nativeBack;
     document.getElementById('native-menu').onclick=()=>modal({title:'有宠有邻 · 本机体验',content:'喜欢宠物，就在这里相遇。可以试试发布、收藏、关注和活动报名。示例内容与操作仅保存在当前浏览器；接入自己的微信小程序账号和云端后，才能与好友共同使用。',showCancel:false,confirmText:'知道了'});
     let reachTimer;pageRoot.addEventListener('scroll',()=>{clearTimeout(reachTimer);reachTimer=setTimeout(()=>{if(pageRoot.scrollTop+pageRoot.clientHeight>=pageRoot.scrollHeight-80)invoke(current,'onReachBottom');},120);});
     installInputClickGuard();
+    installNativeTouch();
     installPullDownRefresh();
     document.addEventListener('visibilitychange',()=>invoke(current,document.hidden?'onHide':'onShow'));
     window.addEventListener('pagehide',()=>invoke(current,'onHide'));

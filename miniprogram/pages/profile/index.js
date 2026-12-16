@@ -9,7 +9,11 @@ s.register({
   data: { loading: true, error: '', mode: '', nickname: '', bio: '', areas: ['暂不填写'], areaIndex: 0, hasPet: false, petName: '', petTypes, petTypeIndex: 0, publicProfile: false, showPet: false, busy: false,
     pets: [], petEditorOpen: false, editingPetId: '', petDraftName: '', petDraftBreed: '', petDraftTypeIndex: 0, petAgeMode: 'unknown', petBirthDate: '', petAgeYears: '', petAgeMonths: '', petPhotoError: '', today: petData.today(),
     neighborVisible: false, neighborAreaChoices, neighborAreaIndex: 0, residenceSharing: false, residenceCell: null, residenceUpdatedAt: 0 },
-  onLoad() { this.refresh(); },
+  onLoad(options = {}) {
+    this._entrySection = ['personal', 'pets', 'privacy'].includes(options.section) && !(s.personalMode && options.section === 'privacy') ? options.section : '';
+    return this.refresh();
+  },
+  onReady() { this._viewReady = true; this.scrollToEntrySection(); },
   onUnload() { this._residenceRequest = (this._residenceRequest || 0) + 1; },
   refresh() {
     this._residenceRequest = (this._residenceRequest || 0) + 1;
@@ -27,7 +31,22 @@ s.register({
         residenceSharing: neighborVisible && user.residenceSharing === true,
         residenceCell: neighborVisible && user.residenceSharing === true ? neighborLocation.normalizeCell(user.residenceCell) : null,
         residenceUpdatedAt: Number.isFinite(user.residenceUpdatedAt) ? user.residenceUpdatedAt : 0 };
-    });
+    }).then(() => this.scrollToEntrySection());
+  },
+  scrollToEntrySection() {
+    const section = this._entrySection, loadId = this._loadId;
+    if (!section || !this._viewReady || this._closed || this.data.loading || this.data.error || typeof wx.pageScrollTo !== 'function' || this._entryScrollLoadId === loadId) return;
+    this._entryScrollLoadId = loadId;
+    // The conditional form nodes must be committed before resolving the anchor.
+    const scroll = () => {
+      if (this._entryScrollLoadId === loadId) this._entryScrollLoadId = null;
+      if (this._closed || this._loadId !== loadId || this._entrySection !== section || this.data.loading || this.data.error) return;
+      wx.pageScrollTo({ selector: '#profile-' + section, offsetTop: -12, duration: 0, success: () => {
+        if (!this._closed && this._loadId === loadId && this._entrySection === section) this._entrySection = '';
+      } });
+    };
+    if (typeof wx.nextTick === 'function') wx.nextTick(scroll);
+    else this.setData({ loading: false }, scroll);
   },
   openPublicProfile() {
     if (!s.personalMode && !this.data.loading && !this.data.error && !this.data.busy && this.userId) s.go('/pages/author/index?userId=' + encodeURIComponent(this.userId));
@@ -45,7 +64,16 @@ s.register({
   },
   editPet(e) {
     if (this.data.busy) return;
-    const id = e.currentTarget.dataset.id || '', pet = this.data.pets.find(item => item.id === id);
+    const id = e.currentTarget.dataset.id || '';
+    if (id || s.personalMode) return this.openPetEditor(id);
+    return s.action(this, async () => {
+      const boot = await s.api.call('bootstrap'); if (this._closed) return;
+      if (!['demo_verified', 'phone_verified'].includes(boot.user?.verification?.status)) throw Object.assign(Error('请先完成身份核验，再添加宠物资料'), { code: 'VERIFICATION_REQUIRED' });
+      this.openPetEditor('');
+    });
+  },
+  openPetEditor(id) {
+    const pet = this.data.pets.find(item => item.id === id);
     const currentAge = pet ? petData.monthsAt(pet) : null;
     if (!id && this.data.pets.length >= petData.MAX_PETS) return s.toast('最多登记 ' + petData.MAX_PETS + ' 只宠物');
     s.safe(this, { petEditorOpen: true, editingPetId: id, petDraftName: pet && pet.name || '', petDraftBreed: pet && pet.breed || '', petDraftTypeIndex: pet ? Math.max(0, petTypes.findIndex(type => type.id === pet.type)) : 0,

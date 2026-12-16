@@ -217,7 +217,7 @@ test('curated waterfall and records reject retired social navigation and legacy 
   const f = await fixture(t);
   const page = await f.mount('community');
   assert.equal(page.data.mode, 'personal'); assert.deepEqual(page.data.circles, []);
-  assert.deepEqual(page.data.feeds.map(item => item.id), ['discover']);
+  assert.deepEqual(page.data.feeds.map(item => item.id), ['discover', 'activities']);
   assert.equal(page.data.postColumns.length, 2); assert.ok(page.data.posts.length);
   assert.ok(page.data.posts.every(post => post.author.isEditorial && !post.isMine));
   const beforeCalls = f.effects.calls.length, beforeNav = f.effects.navigations.length;

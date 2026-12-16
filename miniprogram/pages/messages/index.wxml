@@ -3,7 +3,7 @@
   <view wx:if="{{menuOpen}}" class="message-menu-mask" bindtap="closeMenu" catchtouchmove="stopTouch" aria-label="收起新增菜单"></view>
   <view wx:if="{{!searchOpen}}" class="messages-topbar {{menuOpen ? 'menu-open' : ''}}">
     <button class="message-tool" bindtap="openSearch" disabled="{{busy}}" hover-class="message-pressed" aria-label="搜索通知、留言和群聊"><view class="message-search-icon" aria-hidden="true"></view></button>
-    <button class="message-tool {{menuOpen ? 'active' : ''}}" bindtap="toggleMenu" disabled="{{busy}}" hover-class="message-pressed" aria-label="{{menuOpen ? '关闭新增菜单' : '新增聊天或联系好友'}}" aria-expanded="{{menuOpen}}"><view class="message-plus-icon {{menuOpen ? 'is-open' : ''}}" aria-hidden="true"></view></button>
+    <button class="message-tool {{menuOpen ? 'active' : ''}}" bindtap="toggleMenu" disabled="{{busy}}" hover-class="message-pressed" aria-label="{{menuOpen ? '关闭新增菜单' : '新增聊天或联系好友'}}" aria-expanded="{{menuOpen}}"><text class="message-more-icon" aria-hidden="true">···</text></button>
     <view wx:if="{{menuOpen}}" class="message-menu">
       <button class="message-menu-item" bindtap="openFriends" disabled="{{busy}}" hover-class="message-pressed"><view class="menu-icon menu-friend-icon" aria-hidden="true"><view></view></view><text>好友 · 私聊</text></button>
       <button class="message-menu-item" bindtap="createGroup" disabled="{{busy}}" hover-class="message-pressed"><view class="menu-icon menu-group-icon" aria-hidden="true"><view></view></view><text>发起群聊</text></button>
@@ -62,5 +62,4 @@
     </view>
     <button wx:if="{{query && !inboxItems.length && !inboxError && !notificationLoading && !inboxMoreBusy}}" class="message-reset-search" bindtap="clearSearch" disabled="{{busy}}">清除搜索</button>
   </block>
-  <view wx:if="{{mode === 'demo'}}" class="message-mode">本机体验 · 通知与留言保存在当前设备</view>
 </view>

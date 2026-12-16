@@ -61,6 +61,7 @@ function register(definition) {
     if (originalLoad) return originalLoad.call(this, options || {});
   };
   definition.onShow = function () {
+    if (!personalMode && typeof this.getTabBar === 'function') { const bar = this.getTabBar(); if (bar && typeof bar.syncRoute === 'function') bar.syncRoute(this.route); }
     syncSharing.call(this);
     if (originalShow) return originalShow.call(this);
   };

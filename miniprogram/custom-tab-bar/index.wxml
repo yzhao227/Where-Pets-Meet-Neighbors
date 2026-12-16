@@ -1,0 +1,18 @@
+<view wx:if="{{visible}}" class="publish-layer {{entered ? 'is-entered' : ''}}" catchtouchmove="stopTouch">
+  <view class="publish-backdrop" bindtap="closePublish" aria-label="关闭发布菜单"></view>
+  <view class="publish-popover" role="dialog" aria-modal="true" aria-label="选择发布类型" catchtap="stopTouch">
+    <view class="publish-handle"></view>
+    <view class="publish-heading">分享一点可爱</view><view class="publish-subtitle">今天，想和大家分享什么？</view>
+    <scroll-view class="publish-options-scroll" scroll-y>
+      <view class="publish-options"><button wx:for="{{choices}}" wx:key="id" class="publish-option {{item.tone}}" bindtap="choosePublish" data-id="{{item.id}}" aria-label="{{item.title}}"><view class="publish-option-symbol" aria-hidden="true">{{item.symbol}}</view><view class="publish-option-title">{{item.title}}</view><view class="publish-option-note">{{item.note}}</view></button></view>
+    </scroll-view>
+  </view>
+</view>
+<view class="action-tabbar {{visible ? 'menu-open' : ''}}">
+  <view class="action-tabbar-row">
+    <block wx:for="{{tabs}}" wx:key="id">
+      <button wx:if="{{item.action}}" class="publish-trigger {{entered ? 'is-open' : ''}}" bindtap="togglePublish" aria-label="{{visible ? '收起发布菜单' : '打开发布菜单'}}" aria-expanded="{{visible}}"><view class="publish-trigger-face"><view class="publish-plus" aria-hidden="true"></view></view></button>
+      <button wx:else class="action-tab {{selected === item.route ? 'is-selected' : ''}}" bindtap="switchTab" data-id="{{item.id}}" aria-label="{{item.text}}" aria-current="{{selected === item.route ? 'page' : 'false'}}" disabled="{{visible}}"><image class="action-tab-icon" src="{{'/assets/tab-' + item.icon + (selected === item.route ? '-active' : '') + '.png'}}" mode="aspectFit"/><text>{{item.text}}</text></button>
+    </block>
+  </view>
+</view>

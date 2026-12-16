@@ -5,7 +5,7 @@
 const COLLECTIONS = ['users', 'settings', 'circles', 'memberships', 'posts', 'comments',
   'events', 'registrations', 'messages', 'blocks', 'reports', 'uploads', 'outbox', 'likes', 'bookmarks', 'follows', 'identities', 'phone_claims', 'rate_limits', 'media_reviews',
   'friend_requests', 'friendships', 'conversations', 'chat_messages', 'chat_reads',
-  'place_records', 'place_bookmarks', 'place_visits', 'place_corrections', 'nearby_submissions'];
+  'place_records', 'place_bookmarks', 'place_visits', 'place_corrections', 'nearby_submissions', 'market_listings', 'market_carers', 'market_feedback'];
 
 function missing(error) {
   return /does not exist|not exist|not found|DOCUMENT_NOT_EXIST/i.test(String(error && (error.errMsg || error.message)));
