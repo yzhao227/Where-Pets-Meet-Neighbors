@@ -104,16 +104,16 @@ button{border:0;}
 .device.publish-menu-open #mini-page{overflow:hidden}
 #native-tabs.is-custom .publish-layer{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
 
-#overlay.photo-overlay{padding:12px;background:rgba(35,29,34,.36);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);}
-.photo-overlay .image-viewer{height:66.6667%;width:100%;background:#191719;border-radius:20px;overflow:hidden;box-shadow:0 18px 56px #21152040;}
+#overlay.photo-overlay{padding:12px;background:rgba(86,73,69,.20);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);}
+.photo-overlay .image-viewer{height:66.6667%;width:100%;background:#FAF7F5;border-radius:20px;overflow:hidden;box-shadow:0 18px 56px #6A514B24;}
 .viewer-stage{position:absolute;inset:58px 0 82px;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;}
 .viewer-stage::-webkit-scrollbar{display:none;}
 .viewer-canvas{min-width:100%;width:max-content;min-height:100%;display:flex;align-items:center;justify-content:center;}
 .image-viewer .viewer-stage img{display:block;flex-shrink:0;max-width:none;max-height:none;height:auto;border-radius:4px;cursor:zoom-in;touch-action:pan-x pan-y pinch-zoom;}
 .image-viewer .viewer-stage img:active{cursor:grabbing;}
-.image-viewer .viewer-close{right:12px;top:10px;background:transparent;color:#EEE9EC;font-size:28px;font-weight:300;}
-.viewer-toolbar{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:2px 8px;border-radius:24px;background:#302B30;box-shadow:0 4px 18px #0002;}
-.image-viewer .viewer-toolbar button{position:static;background:transparent;color:#EEE9EC;width:40px;height:40px;border-radius:20px;font-size:24px;}
+.image-viewer .viewer-close{right:12px;top:10px;background:transparent;color:#715F59;font-size:28px;font-weight:300;}
+.viewer-toolbar{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:2px 8px;border-radius:24px;background:#EFE7E3;box-shadow:0 4px 18px #715F5914;}
+.image-viewer .viewer-toolbar button{position:static;background:transparent;color:#715F59;width:40px;height:40px;border-radius:20px;font-size:24px;}
 .image-viewer .viewer-toolbar .viewer-scale{width:76px;font-size:12px;font-weight:400;white-space:nowrap;}
-.image-viewer .viewer-counter{top:24px;bottom:auto;left:22px;color:#AAA2AA;font-size:12px;}
-.image-viewer .viewer-previous,.image-viewer .viewer-next{bottom:24px;width:36px;height:36px;background:transparent;color:#EEE9EC;}
+.image-viewer .viewer-counter{top:24px;bottom:auto;left:22px;color:#8C7973;font-size:12px;}
+.image-viewer .viewer-previous,.image-viewer .viewer-next{bottom:24px;width:36px;height:36px;background:transparent;color:#715F59;}

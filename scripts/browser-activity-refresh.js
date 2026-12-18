@@ -25,7 +25,7 @@ const {chromium}=createRequire(path.join(process.env.PET_RUNTIME_MODULES,'check.
    await page.locator('.scene-photo').click();await page.locator('.viewer-stage img').waitFor();
    const zoomed=await page.locator('.viewer-stage img').evaluate(e=>e.getBoundingClientRect().width);
    assert.ok(zoomed<=sourceWidth+30);
-   assert.equal(await page.locator('.image-viewer').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(25, 23, 25)');
+   assert.equal(await page.locator('.image-viewer').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(250, 247, 245)');
    assert.ok(await page.locator('.image-viewer').evaluate(e=>{const height=e.getBoundingClientRect().height,screen=e.closest('#overlay').getBoundingClientRect().height;return height/screen>.60&&height/screen<.68;}));
    await page.getByRole('button',{name:'放大图片',exact:true}).click();
    assert.ok(await page.locator('.viewer-stage img').evaluate(e=>e.getBoundingClientRect().width)>zoomed);
