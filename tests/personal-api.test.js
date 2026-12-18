@@ -112,9 +112,12 @@ test('bookmarks are private and own bookmarked diaries remain retrievable withou
 test('pets and pet photos remain local even when the ordinary mode is cloud', async () => {
   const f = fixture(), api = f.api();
   assert.equal((await api.call('listPets')).pets[0].name, '小花');
-  const saved = await api.call('savePet', { name: '小狗', type: 'dog' });
-  const pet = saved.pets.find(item => item.name === '小狗');
   const photos = createPetPhotos(f.platform, api, config);
+  await photos.select('');
+  const photoTicketId = (await photos.draft()).ticketId;
+  const saved = await api.call('savePet', { name: '小狗', type: 'dog', photoTicketId });
+  await photos.finishDraft(photoTicketId);
+  const pet = saved.pets.find(item => item.name === '小狗');
   const result = await photos.select(pet.id);
   assert.match(result.pets.find(item => item.id === pet.id).photo, /^wxfile:/);
   assert.deepEqual(f.cloudCalls, []);

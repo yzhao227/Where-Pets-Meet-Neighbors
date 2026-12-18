@@ -89,3 +89,12 @@ button.residence-picker{width:100%;box-sizing:border-box;}
   .pet-record-name{font-size:36rpx;}
   .pet-primary-note{font-size:22rpx;}
 }
+
+.pet-friend-fields{margin-top:32rpx;border-top:1rpx solid #E9E5E1;padding-top:28rpx}.pet-area-fields{display:flex;gap:12rpx}.pet-area-fields .input{flex:1;min-width:0}.pet-friend-options{display:flex;gap:12rpx;flex-wrap:wrap}.pet-friend-options .privacy-option{flex:none;padding:17rpx 20rpx}.pet-preference-heading{margin-top:36rpx}
+
+button.pet-empty-add{display:inline-flex;margin:0 auto;padding:15rpx 30rpx;}
+.profile-identity{margin-top:24rpx;padding:0 20rpx;background:#FAF9F7;border-radius:17rpx;}
+.identity-status{min-height:44px;gap:16rpx;font-size:26rpx;}
+.identity-pending{font-size:23rpx;color:#747982;}
+button.identity-entry{display:flex;align-items:center;justify-content:space-between;gap:16rpx;width:100%;margin:0;padding:16rpx 0;border-top:1rpx solid #E9E5E1;border-radius:0;background:transparent;text-align:left;font-size:26rpx;line-height:1.6;color:#24262D;}
+.identity-tail{display:flex;align-items:center;gap:12rpx;font-size:23rpx;color:#B13F2E;}

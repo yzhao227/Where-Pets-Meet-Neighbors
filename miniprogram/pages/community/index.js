@@ -32,7 +32,7 @@ function navigationSize() {
 s.register({
   ...calendar.handlers,
   ...friendship.handlers,
-  data: { loading: true, error: '', mode: '', statusBarHeight: 0, navigationHeight: 44, navigationInset: 96, circles: [], joinedCircles: [], posts: [], postColumns: [], feed: 'discover', calendar: null, friendship: null, topic: '', topics, selectedCircle: '', animalType: '', animalFilterLabel: '动物筛选', animalFilterTitle: '动物', animalChoices: [{ id: '', name: '全部动物' }].concat(animals.TYPES, [{ id: 'unclassified', name: '未标注' }]), excludedAnimalTypes: [], hiddenChoices: animals.choices([]), animalFiltersOpen: false, topicsOpen: false, preferenceError: '', searchFocused: false, searchInput: '', query: '', nextCursor: null, waitingForCovers: false, moreBusy: false, busy: false, feeds: s.personalMode ? [{ id: 'discover', name: '精选' }, { id: 'activities', name: '活动' }] : [{ id: 'discover', name: '发现' }, { id: 'following', name: '关注' }, { id: 'activities', name: '活动' }, { id: 'friends', name: '交友' }] },
+  data: { showTop: false, loading: true, error: '', mode: '', statusBarHeight: 0, navigationHeight: 44, navigationInset: 96, circles: [], joinedCircles: [], posts: [], postColumns: [], feed: 'discover', calendar: null, friendship: null, topic: '', topics, selectedCircle: '', animalType: '', animalFilterLabel: '动物筛选', animalFilterTitle: '动物', animalChoices: [{ id: '', name: '全部动物' }].concat(animals.TYPES, [{ id: 'unclassified', name: '未标注' }]), excludedAnimalTypes: [], hiddenChoices: animals.choices([]), animalFiltersOpen: false, topicsOpen: false, preferenceError: '', searchFocused: false, searchInput: '', query: '', nextCursor: null, waitingForCovers: false, moreBusy: false, busy: false, feeds: s.personalMode ? [{ id: 'discover', name: '精选' }, { id: 'activities', name: '活动' }] : [{ id: 'discover', name: '发现' }, { id: 'following', name: '关注' }, { id: 'activities', name: '活动' }, { id: 'friends', name: '宠邻' }] },
   onLoad(options = {}) { this._covers = new Map(); this._coverAttempt = 0; this._columnById = new Map(); const saved = preferences.read(wx); s.safe(this, Object.assign(navigationSize(), { excludedAnimalTypes: saved.excludedAnimalTypes, hiddenChoices: animals.choices(saved.excludedAnimalTypes), animalFilterTitle: animalFilterTitle(''), animalFilterLabel: animalFilterLabel('', saved.excludedAnimalTypes), preferenceError: saved.error })); if (!s.personalMode && options.feed === 'friends') { s.safe(this, { feed: 'friends' }); return friendship.show(this); } if (options.feed === 'activities') { s.safe(this, { feed: 'activities' }); return calendar.show(this); } return this.refresh(); },
   onShow() { if (this.data.feed === 'friends') return this._friendship && this._friendship._hidden ? friendship.show(this) : undefined; if (this.data.feed === 'activities') return this._calendar && this._calendar._hidden ? calendar.show(this) : undefined; if (this._loaded) return this.data.error ? this.refresh() : this.resume(); },
   onHide() {
@@ -45,6 +45,11 @@ s.register({
     s.safe(this, { searchFocused: false, animalFiltersOpen: false, moreBusy: false });
   },
   onUnload() { friendship.close(this); calendar.close(this); this.cancelCoverWait(); },
+  onPageScroll({scrollTop}) {
+    const show=scrollTop>600||(this.data.showTop&&scrollTop>0);
+    if(show!==this.data.showTop)s.safe(this,{showTop:show});
+  },
+  backToTop() { wx.pageScrollTo({scrollTop:0,duration:120}); },
   onResize() { s.safe(this, navigationSize()); if (this._calendar) this._calendar.onResize(); },
   onPullDownRefresh() { if (this.data.feed === 'friends') return friendship.show(this).finally(() => wx.stopPullDownRefresh()); return this.data.feed === 'activities' ? calendar.show(this) : this.refresh(); },
   onReachBottom() {

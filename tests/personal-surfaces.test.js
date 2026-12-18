@@ -142,6 +142,9 @@ test('private profile, pet photos and isolated drafts work without verification 
   profile.editPet(event());
   profile.input(event({ field: 'petDraftName' }, '仅内存测试伙伴'));
   await profile.savePet();
+  assert.ok(!profile.data.pets.some(item => item.name === '仅内存测试伙伴'), 'missing photo cannot create a pet');
+  await profile.draftPhotoAction(event({ action: 'select' }));
+  await profile.savePet();
   const pet = profile.data.pets.find(item => item.name === '仅内存测试伙伴');
   assert.ok(pet);
   await profile.petPhotoAction(event({ id: pet.id, action: 'select' }));

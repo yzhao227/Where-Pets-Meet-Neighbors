@@ -144,7 +144,7 @@ test('profile editor links to the saved public profile without sharing or saving
   assert.deepEqual(f.effects.navigations, ['/pages/author/index?userId=owner-1']);
   assert.deepEqual(f.effects.calls, [], 'opening the saved profile must not save or publish the current form');
   const markup = fs.readFileSync(require.resolve('../miniprogram/pages/profile/index.wxml'), 'utf8');
-  assert.match(markup, /bindtap="openPublicProfile"/); assert.match(markup, /先保存上方的公开范围/);
+  assert.match(markup, /bindtap="openPublicProfile"/); assert.doesNotMatch(markup, /先保存上方的公开范围|此片区仅自己可见|此开关控制主页|独立选择是否展示名片|保存后退出附近宠友/);
 });
 
 test('failed publication or leaving during confirmation cannot turn a private preview into a public share', async () => {

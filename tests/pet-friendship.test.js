@@ -16,7 +16,7 @@ test('default-off consent, public projection and mutual pet-specific choices',()
  const h=f.hub('a');assert.equal(h.items.length,1);assert.doesNotMatch(JSON.stringify(h.items),/PRIVATE_HOME|PRIVATE_PHONE/);
  const first=f.vote('a','b');assert.equal(first.matched,false);assert.equal(f.hub('a').matches.length,0);
  const second=f.vote('b','a');assert.equal(second.matched,true);assert.equal(f.hub('a').matches.length,1);
- f.call('b','undoPetFriendChoice',{petId:'pet-b',choiceId:second.choiceId});assert.equal(f.hub('a').matches.length,0);
+ assert.equal(f.hub('a').matches.length,1);
 });
 test('stale versions, ownership, blocks and deleted pets cannot authorize choices or chat',()=>{
  const f=fixture();f.enable('a');f.enable('b');const old=f.hub('a');
@@ -28,12 +28,12 @@ test('stale versions, ownership, blocks and deleted pets cannot authorize choice
  f.state.blocks.push({userId:'b',blockedUserId:'a'});assert.equal(f.hub('a').matches.length,0);assert.throws(()=>f.call('a','getPetFriendChatTarget',{petId:'pet-a',targetUserId:'b',targetPetId:'pet-b'}),{code:'NOT_FOUND'});
  f.state.blocks=[];f.state.users[1].pets=[];assert.equal(f.hub('a').items.length,0);
 });
-test('skip is silent, retry idempotent, undo only latest and independent pet selection',()=>{
+test('skip is silent, retry idempotent, recorded decisions persist and pet selection is independent',()=>{
  const f=fixture();f.enable('a');f.enable('b');f.enable('c');const h=f.hub('a'),b=h.items.find(x=>x.ownerId==='b');
  const p={petId:'pet-a',targetUserId:'b',targetPetId:'pet-b',fromVersion:h.own.version,toVersion:b.version,choice:'skip'};
  const one=f.call('a','choosePetFriend',p);assert.deepEqual(f.call('a','choosePetFriend',p),one);assert.equal(f.state.petFriendChoices.length,1);
- const two=f.vote('a','c','skip');assert.throws(()=>f.call('a','undoPetFriendChoice',{petId:'pet-a',choiceId:one.choiceId}),{code:'STALE_CHOICE'});
- f.call('a','undoPetFriendChoice',{petId:'pet-a',choiceId:two.choiceId});assert.ok(f.hub('a').items.some(x=>x.ownerId==='c'));
+ f.vote('a','c','skip');assert.equal(f.hub('a').items.length,0);
+ assert.throws(()=>f.call('a','choosePetFriend',{...p,choice:'like'}),{code:'STALE_CHOICE'});assert.equal(f.state.petFriendChoices[0].choice,'skip');
  f.state.users[0].pets.push({id:'a-other',name:'另一只',type:'cat',photo:'test://photo'});
  assert.equal(f.call('a','getPetFriendHub',{petId:'a-other'}).own.enabled,false);
  assert.equal(f.hub('b').matches.length,0);
@@ -44,4 +44,72 @@ test('profile edits invalidate old intent, filters exclude unknown age, corrupt 
  f.state.users[1].pets[0].ageMonths=null;
  assert.equal(f.call('a','getPetFriendHub',{petId:'pet-a',filters:{age:'young'}}).items.length,0);
  assert.throws(()=>domain.upgrade({petFriendCards:{},petFriendChoices:[]}),{code:'STORAGE_INVALID'});
+});
+
+function update(f, id, fields) {
+ const old=f.state.petFriendCards.find(x=>x.ownerId===id);
+ return f.call(id,'savePetFriendCard',{...old,...fields,expectedRevision:old.revision});
+}
+test('friend preferences are mutual; unknown size cannot satisfy a specific preference',()=>{
+ const f=fixture();for(const id of ['a','b','c'])f.enable(id);
+ f.state.users[2].pets[0].type='cat';
+ update(f,'a',{friendTypes:['dog'],friendSizes:['small'],friendEnergies:[]});
+ assert.deepEqual(f.hub('a').items.map(x=>x.ownerId),['b']);
+ update(f,'b',{friendTypes:['cat']});assert.equal(f.hub('a').items.length,0);
+ update(f,'b',{friendTypes:[],size:'unknown'});assert.equal(f.hub('a').items.length,0);
+ update(f,'a',{friendTypes:[],friendSizes:[]});assert.equal(f.hub('a').items.length,2);
+});
+test('public area ranks before meeting and energy; available times do not affect ranking',()=>{
+ const f=fixture();for(const id of ['a','b','c'])f.enable(id);
+ update(f,'b',{city:'上海市',district:'闵行',energy:'medium',meeting:'outdoor',availableTimes:['weekend-afternoon']});
+ update(f,'c',{district:'徐汇区',energy:'high',meeting:'online',availableTimes:['weekday-morning']});
+ assert.deepEqual(f.hub('a').items.map(x=>x.ownerId),['c','b']);
+ update(f,'b',{district:'徐汇',meeting:'outdoor'});
+ assert.deepEqual(f.hub('a').items.map(x=>x.ownerId),['b','c']);
+ update(f,'a',{availableTimes:['weekday-morning']});
+ assert.deepEqual(f.hub('a').items.map(x=>x.ownerId),['b','c']);
+ assert.match(f.hub('a').items[0].recommendationReason,/片区/);
+ update(f,'b',{city:'杭州',district:'徐汇'});assert.equal(f.hub('a').items[0].ownerId,'c');
+});
+test('new social fields validate, preserve omitted values and never publish private home data',()=>{
+ const f=fixture();f.enable('a');f.enable('b');
+ update(f,'b',{socialStyle:'slow',friendTypes:['dog'],friendSizes:['small'],friendEnergies:['medium'],availableTimes:['weekend-morning']});
+ const old=f.state.petFriendCards.find(x=>x.ownerId==='b');
+ f.call('b','savePetFriendCard',{petId:'pet-b',expectedRevision:old.revision,enabled:true,city:'上海',district:'徐汇',size:'small',energy:'medium',meeting:'outdoor',traits:[],note:''});
+ const card=f.hub('a').items[0];assert.equal(card.socialStyle,'slow');assert.deepEqual(card.availableTimes,['weekend-morning']);
+ assert.doesNotMatch(JSON.stringify(card),/PRIVATE_HOME|PRIVATE_PHONE/);
+ for(const change of [{socialStyle:'guess'},{friendTypes:['dragon']},{friendSizes:'small'},{availableTimes:['all-day']},{friendEnergies:['medium','medium']}])assert.throws(()=>update(f,'b',change),{code:'INVALID_INPUT'});
+});
+
+test('legacy choice versions remain valid until the owner actually changes pet details',()=>{
+ const f=fixture();f.enable('a');f.enable('b');
+ const legacyVersion=id=>{const settings=f.state.petFriendCards.find(x=>x.ownerId===id),pet=f.state.users.find(x=>x.id===id).pets[0];return JSON.stringify([settings.revision,pet.name,pet.type,pet.breed,pet.birthDate,pet.ageMonths,pet.ageRecordedAt,pet.photo]);};
+ for(const [from,to] of [['a','b'],['b','a']])f.state.petFriendChoices.push({id:from,fromUserId:from,fromPetId:'pet-'+from,toUserId:to,toPetId:'pet-'+to,fromVersion:legacyVersion(from),toVersion:legacyVersion(to),choice:'like'});
+ assert.equal(f.hub('a').matches.length,1);
+ f.state.users[1].pets[0].sex='female';assert.equal(f.hub('a').matches.length,0);
+});
+
+test('retired undo cannot change saved choices or existing matches',()=>{
+ const f=fixture();f.enable('a');f.enable('b');f.vote('a','b');const second=f.vote('b','a');
+ const before=structuredClone(f.state.petFriendChoices);
+ assert.equal(domain.handles('undoPetFriendChoice'),false);
+ assert.throws(()=>f.call('b','undoPetFriendChoice',{petId:'pet-b',choiceId:second.choiceId}),{code:'UNKNOWN_ACTION'});
+ assert.deepEqual(f.state.petFriendChoices,before);assert.equal(f.hub('a').matches.length,1);
+ assert.equal('undoId' in f.hub('a'),false);
+});
+
+test('sex preferences remain mutual while retired age preferences no longer restrict friends',()=>{
+ const pref=require('../miniprogram/data/pet-friend-preferences');
+ const a={sex:'male',ageMonths:24,friendAges:['young']},b={sex:'female',ageMonths:12,friendAges:['senior']};
+ assert.equal(pref.mutual({...a,friendSexes:['female']},b),true);
+ for(const ageMonths of [0,11,12,83,84,120,null,undefined])assert.equal(pref.mutual(a,{...b,ageMonths}),true);
+ assert.equal(pref.mutual({...a,friendSexes:['female']},{...b,sex:'unknown'}),false);
+ assert.equal(pref.mutual(a,{...b,friendSexes:['female']}),false);
+ assert.equal(pref.GROUPS.some(x=>x.key==='friendAges'),false);
+ assert.equal('friendAges' in pref.defaults(a),false);
+ const fail=(code)=>{throw Object.assign(Error(code),{code});};
+ for(const change of [{friendSexes:['unknown']},{friendSexes:['male','male']}])assert.throws(()=>pref.validate(change,{},fail),{code:'INVALID_INPUT'});
+ const saved=pref.validate({friendSexes:['male','female']},{},fail);
+ assert.deepEqual(pref.validate({},saved,fail),saved);
+ assert.deepEqual(pref.validate({friendSexes:[]},saved,fail).friendSexes,[]);
 });

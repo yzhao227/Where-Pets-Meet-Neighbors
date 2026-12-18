@@ -6,7 +6,7 @@
   const moduleCache={};const definitions={};const components={};let customBar=null,customBarRenderQueued=false;const tabs={};const badges={};
   let registering='',app=null,manifest=null,stack=[],current=null,renderQueued=false,toastTimer=null;
   let pointerRenderHeld=false,pointerRenderTimer=null;
-  let composingInput=null;
+  let composingInput=null,scrollAnimation=0;
   const clone=value=>JSON.parse(JSON.stringify(value));
   const notifyFailure=error=>{console.error(error);toast(error.message||'操作未完成');};
   function asset(value){return value||'';}
@@ -153,8 +153,17 @@
         if(!target)return result(options,{errMsg:'pageScrollTo:fail selector not found'},false);
         top=pageRoot.scrollTop+target.getBoundingClientRect().top-pageRoot.getBoundingClientRect().top+(Number.isFinite(options.offsetTop)?options.offsetTop:0);
       }
-      pageRoot.scrollTo({top,behavior:options.duration===0?'instant':'smooth'});
-      return result(options,{errMsg:'pageScrollTo:ok'});
+      const sequence=++scrollAnimation,page=current,from=pageRoot.scrollTop,start=performance.now();
+      const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?0:Math.max(0,Number.isFinite(options.duration)?options.duration:300);
+      const finish=()=>result(options,{errMsg:'pageScrollTo:ok'});
+      if(!duration){pageRoot.scrollTo({top,behavior:'instant'});return finish();}
+      const frame=now=>{
+        if(sequence!==scrollAnimation||page!==current)return;
+        const progress=Math.min(1,(now-start)/duration);
+        pageRoot.scrollTo({top:progress===1?top:from+(top-from)*(1-Math.pow(1-progress,3)),behavior:'instant'});
+        if(progress<1)requestAnimationFrame(frame);else finish();
+      };
+      requestAnimationFrame(frame);
     },
     hideKeyboard(options={}){const active=document.activeElement;if(active&&/^(INPUT|TEXTAREA)$/.test(active.tagName)&&typeof active.blur==='function')active.blur();return result(options,{errMsg:'hideKeyboard:ok'});},
     setTabBarBadge(options){badges[options.index]=options.text;renderTabs();},removeTabBarBadge(options){delete badges[options.index];renderTabs();},
@@ -610,7 +619,7 @@
     setupCustomTabBar();
     document.getElementById('native-back').onclick=nativeBack;
     document.getElementById('native-menu').onclick=()=>modal({title:'有宠有邻 · 本机体验',content:'喜欢宠物，就在这里相遇。可以试试发布、收藏、关注和活动报名。示例内容与操作仅保存在当前浏览器；接入自己的微信小程序账号和云端后，才能与好友共同使用。',showCancel:false,confirmText:'知道了'});
-    let reachTimer;pageRoot.addEventListener('scroll',()=>{clearTimeout(reachTimer);reachTimer=setTimeout(()=>{if(pageRoot.scrollTop+pageRoot.clientHeight>=pageRoot.scrollHeight-80)invoke(current,'onReachBottom');},120);});
+    let reachTimer;pageRoot.addEventListener('scroll',()=>{invoke(current,'onPageScroll',{scrollTop:pageRoot.scrollTop});clearTimeout(reachTimer);reachTimer=setTimeout(()=>{if(pageRoot.scrollTop+pageRoot.clientHeight>=pageRoot.scrollHeight-80)invoke(current,'onReachBottom');},120);});
     installInputClickGuard();
     installNativeTouch();
     installPullDownRefresh();

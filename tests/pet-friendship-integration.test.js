@@ -27,3 +27,22 @@ test('online mode fails closed and never silently writes friendship to local dem
  let cloud=0,writes=0;const api=createApi({cloud:{callFunction(){cloud++;}},setStorageSync(){writes++;}}, {mode:'cloud',productMode:'community',cloudEnv:'test'});
  await assert.rejects(api.call('getPetFriendHub',{petId:'x'}),{code:'FEATURE_UNAVAILABLE'});assert.equal(cloud,0);assert.equal(writes,0);
 });
+
+test('pet profile saves friendship fields atomically without opting in or overwriting a concurrent revision',async()=>{
+ let state=createSeed(Date.now()),offline=false;
+ const api=createDemoService({getStorageSync:()=>structuredClone(state),setStorageSync:(_,v)=>{if(offline)throw Error('disk full');state=structuredClone(v);}});
+ await api.call('bootstrap');await api.call('demoVerifyIdentity',{consent});
+ const ticket=await api.call('createPetUploadTicket',{extension:'jpg'});await api.call('completeUpload',{ticketId:ticket.ticketId,fileId:'wxfile://profile-test.jpg'});
+ const friendship={expectedRevision:0,city:'上海',district:'莘庄',size:'small',energy:'low',meeting:'outdoor',traits:[],note:'',socialStyle:'slow',friendTypes:['dog'],friendSexes:['male','female'],friendAges:['adult','senior'],friendSizes:[],friendEnergies:[],availableTimes:['weekend-evening']};
+ const input={name:'统一资料测试',type:'dog',photoTicketId:ticket.ticketId,friendship};
+ const before=structuredClone(state);offline=true;await assert.rejects(api.call('savePet',input),{code:'STORAGE_UNAVAILABLE'});assert.deepEqual(state,before);offline=false;
+ const result=await api.call('savePet',input),pet=result.pets[0];let hub=await api.call('getPetFriendHub',{petId:pet.id});
+ assert.deepEqual(hub.own.friendSexes,['male','female']);assert.equal(hub.own.friendAges,undefined);assert.equal(hub.own.enabled,false);assert.equal(hub.own.city,'上海');assert.equal(hub.own.socialStyle,'slow');assert.deepEqual(hub.own.availableTimes,['weekend-evening']);
+ await api.call('savePet',input);assert.equal((await api.call('listPets')).pets.length,1,'retry does not create a duplicate');
+ await api.call('savePetFriendCard',{...hub.own,expectedRevision:hub.own.revision,enabled:true});hub=await api.call('getPetFriendHub',{petId:pet.id});
+ const settings={...friendship,expectedRevision:hub.own.revision,district:'徐汇'};
+ await api.call('savePet',{id:pet.id,name:pet.name,type:pet.type,friendship:settings});
+ const active=await api.call('getPetFriendHub',{petId:pet.id});assert.equal(active.own.enabled,true);assert.equal(active.own.district,'徐汇');
+ const latest=structuredClone(state);
+ await assert.rejects(api.call('savePet',{id:pet.id,name:'不应落盘',type:pet.type,friendship:{...settings,district:'长宁'}}),{code:'STALE_PROFILE'});assert.deepEqual(state,latest);
+});

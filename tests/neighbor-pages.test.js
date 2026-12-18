@@ -41,7 +41,8 @@ function fixture(t, name) {
     if (request === '../../data/nearby-catalogue') return { records: [], region: '上海', checkedAt: '2026-09-30' };
     if (request === '../../services/nearby-location') return { getReference: () => null, distanceFor: () => null, cancelPending() {} };
     if (request === '../../services/places') return { listAll: async () => [] };
-    throw new Error('Unexpected module: ' + request);
+    if (request === './friend-fields') return require('../miniprogram/pages/profile/friend-fields');
+      throw new Error('Unexpected module: ' + request);
   } });
   const page = { ...definition, _closed: false, data: structuredClone(definition.data), setData(value) { if (this._closed) effects.writesAfterUnload += 1; Object.assign(this.data, value); } };
   t.after(() => { global.wx = old.wx; global.Page = old.Page; shared.api.call = old.call; });

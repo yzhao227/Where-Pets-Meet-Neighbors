@@ -173,7 +173,7 @@ test('no-pet profile is valid, persists, and cannot escalate privileges through 
   assert.equal(updated.user.pet, null);
   assert.equal(updated.user.isAdmin, false);
   assert.equal((await f.service().call('bootstrap')).user.nickname, '喜欢小动物');
-  await assert.rejects(f.api.call('updateProfile', { nickname: '喜欢小动物', area: '没有配置的片区', bio: '', pet: null }), { code: 'INVALID_INPUT' });
+  await assert.rejects(f.api.call('updateProfile', { nickname: '喜欢小动物', area: '区'.repeat(41), bio: '', pet: null }), { code: 'INVALID_INPUT' });
   const withPet = await f.api.call('updateProfile', { nickname: '小明', area: '示例·梧桐里', bio: '', pet: { name: '小猫', type: 'cat' } });
   assert.deepEqual(withPet.user.pet, { name: '小猫', type: 'cat' });
   const privateProfile = await f.api.call('updateProfile', { nickname: '小明', area: '', bio: '', pet: null });

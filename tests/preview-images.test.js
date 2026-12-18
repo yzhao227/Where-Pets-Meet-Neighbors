@@ -127,7 +127,7 @@ function runtime(options = {}) {
   assert.notEqual(instrumented, source, 'the test exports renderNode from the runtime closure');
   const elements = [];
   const roots = new Map();
-  const microtasks = [];
+  const microtasks = [], frames = []; let frameTime = 0;
   const timers = new Map(); let timerId = 0;
   const documentListeners = new Map();
   const document = {
@@ -139,12 +139,15 @@ function runtime(options = {}) {
   };
   const window = { addEventListener() {} };
   const context = vm.createContext({ window, document, console,
+    performance: { now: () => frameTime }, matchMedia: () => ({ matches: options.reducedMotion === true }),
+    requestAnimationFrame: callback => frames.push(callback),
     setTimeout: options.queuedTimers ? callback => { const id = ++timerId; timers.set(id, callback); return id; } : setTimeout,
     clearTimeout: options.queuedTimers ? id => timers.delete(id) : clearTimeout,
     queueMicrotask: options.queued ? callback => microtasks.push(callback) : queueMicrotask });
   vm.runInContext(instrumented, context, { filename: 'preview/runtime.js' });
   return { renderNode: window.__testRenderNode, interpolate: window.__testInterpolate, restoreInputFocus: window.__testRestoreInputFocus, startRender: window.__testStartRender, scheduleRender: window.__testScheduleRender,
     installInputClickGuard: window.__testInstallInputClickGuard, timers,
+    advanceFrame(ms) { frameTime += ms; for (const callback of frames.splice(0)) callback(frameTime); },
     dispatchDocument(type, target, details = {}) { const event = { type, target, ...details }; for (const listener of documentListeners.get(type) || []) listener(event); },
     microtasks, wx: window.wx, document, pageRoot: roots.get('mini-page'), elements };
 }
@@ -653,7 +656,9 @@ test('selector page scrolling is relative to the phone page and invalid targets 
   assert.equal(scrolls.length, 1, 'missing or invalid targets do not jump to the top');
   assert.equal(adapter.pageRoot.scrollTop, 338);
   adapter.wx.pageScrollTo({ scrollTop: 200, duration: 300 });
-  assert.deepEqual(scrolls[1], { top: 200, behavior: 'smooth' }, 'numeric scrolling keeps its existing duration behavior');
+  assert.equal(scrolls.length, 1, 'animated scrolling waits for a frame');
+  adapter.advanceFrame(150);assert.ok(scrolls[1].top > 200 && scrolls[1].top < 338, 'halfway frame moves toward the target');
+  adapter.advanceFrame(150);assert.deepEqual(scrolls[2], { top: 200, behavior: 'instant' }, 'animation reaches the exact target after the requested duration');
 });
 
 function imeFixture(tag='input') {

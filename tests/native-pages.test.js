@@ -117,7 +117,7 @@ test('profile accepts a pet-free user and an optional area, then round-trips cat
   const profile = await mount('profile');
   profile.input(evt({ field: 'nickname' }, '附近的爱猫人'));
   profile.petState(evt({ value: 'no' }));
-  profile.selectArea(evt({}, '0'));
+  profile.input(evt({field:'privateArea'}, ''));
   await profile.save();
   let user = (await api.call('bootstrap')).user;
   assert.equal(user.pet, null);

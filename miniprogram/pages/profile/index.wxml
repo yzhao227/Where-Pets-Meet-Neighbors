@@ -1,7 +1,6 @@
 <view class="page profile-page">
   <view class="profile-heading">
     <view class="page-title">{{personalMode ? '我的私人档案' : '我和我的宠物'}}</view>
-    <view class="subtitle">{{personalMode ? '记下自己和动物伙伴的小事。' : '让每位动物伙伴，都有自己的介绍。'}}</view>
   </view>
   <view wx:if="{{loading}}" class="loading">正在读取资料…</view>
   <view wx:elif="{{error}}" class="error-box">
@@ -9,17 +8,14 @@
     <button class="btn btn-secondary" bindtap="refresh">重新加载</button>
   </view>
   <block wx:else>
-    <view wx:if="{{personalMode || mode === 'demo'}}" class="demo-label">{{personalMode ? '仅自己可见 · 资料保存在当前设备' : '本机演示 · 资料只保存在当前设备'}}</view>
     <view id="profile-pets" class="pet-form">
       <view class="row between pet-section-heading">
         <view class="section-title">我的动物伙伴</view>
-        <button class="pet-add" bindtap="editPet" disabled="{{busy}}">＋ 添加宠物</button>
+        <button wx:if="{{pets.length && !petEditorOpen}}" class="pet-add" bindtap="editPet" disabled="{{busy}}">＋ 添加宠物</button>
       </view>
-      <view class="pet-caption">最多可登记 8 只，没有养宠也可以跳过。</view>
       <view wx:if="{{!pets.length && !petEditorOpen}}" class="pet-empty">
         <view class="pet-empty-mark"><image class="pet-empty-icon" src="/assets/tab-community-active.png" mode="aspectFit"/></view>
-        <view class="pet-empty-title">为它留一份档案</view>
-        <view class="pet-empty-copy">记下名字、品种、生日或大致年龄，再放上一张喜欢的照片。</view>
+        <button class="pet-add pet-empty-add" bindtap="editPet" disabled="{{busy}}">＋ 添加宠物</button>
       </view>
       <view wx:for="{{pets}}" wx:key="id" class="pet-record {{index === 0 ? 'pet-record-primary' : ''}}">
         <view class="row pet-record-head">
@@ -31,8 +27,8 @@
           <view class="pet-record-copy">
             <view class="pet-record-name">{{item.name}}</view>
             <view class="pet-record-meta">{{item.typeName}}{{item.breed ? ' · ' + item.breed : ''}}</view>
+            <view wx:if="{{item.identityLabel}}" class="pet-record-meta">{{item.identityLabel}}</view>
             <view wx:if="{{item.ageLabel}}" class="pet-record-age">{{item.ageLabel}}</view>
-            <view wx:if="{{index === 0}}" class="pet-primary-note">{{personalMode ? '我的页优先展示这位伙伴' : '头像旁与附近名片优先展示'}}</view>
           </view>
         </view>
         <view class="pet-record-actions pet-main-actions">
@@ -54,6 +50,16 @@
       <view wx:if="{{petPhotoError}}" class="field-hint pet-photo-error">{{petPhotoError}}</view>
       <view wx:if="{{petEditorOpen}}" class="pet-editor card">
         <view class="section-title">{{editingPetId ? '编辑宠物资料' : '添加动物伙伴'}}</view>
+        <view wx:if="{{!editingPetId}}" class="field pet-draft-photo">
+          <view class="label">宠物照片 <text class="required">必填</text></view>
+          <image wx:if="{{petDraftPhoto}}" class="pet-photo" src="{{petDraftPhoto.photo}}" mode="aspectFill"/>
+          <view class="pet-record-actions">
+            <button wx:if="{{!petDraftPhoto}}" bindtap="draftPhotoAction" data-action="select" disabled="{{busy}}">上传照片</button>
+            <button wx:if="{{petDraftPhoto.retryable}}" bindtap="draftPhotoAction" data-action="retry" disabled="{{busy}}">{{petDraftPhoto.status === 'pending' ? '检查审核结果' : '重试上传'}}</button>
+            <button wx:if="{{petDraftPhoto}}" bindtap="draftPhotoAction" data-action="discard" disabled="{{busy}}">移除本次选择</button>
+          </view>
+          <view wx:if="{{petDraftPhoto.message}}" class="field-hint">{{petDraftPhoto.message}}</view>
+        </view>
         <view class="field">
           <view class="label">名字 <text class="required">必填</text>
           </view>
@@ -72,6 +78,14 @@
           <view class="label">品种 <text class="optional">选填</text>
           </view>
           <input class="input" value="{{petDraftBreed}}" data-field="petDraftBreed" bindinput="input" maxlength="40" placeholder="如中华田园猫，也可以暂不填写" disabled="{{busy}}"/>
+        </view>
+        <view class="field">
+          <view class="label">性别</view>
+          <picker range="{{sexChoices}}" range-key="name" value="{{petSexIndex}}" data-field="petSexIndex" bindchange="selectPetIdentity" disabled="{{busy}}"><view class="input picker-value row between"><text>{{sexChoices[petSexIndex].name}}</text><text class="picker-chevron">⌄</text></view></picker>
+        </view>
+        <view class="field">
+          <view class="label">绝育情况</view>
+          <picker range="{{neuterChoices}}" range-key="name" value="{{petNeuterIndex}}" data-field="petNeuterIndex" bindchange="selectPetIdentity" disabled="{{busy}}"><view class="input picker-value row between"><text>{{neuterChoices[petNeuterIndex].name}}</text><text class="picker-chevron">⌄</text></view></picker>
         </view>
         <view class="field">
           <view class="label">生日或大致年龄</view>
@@ -93,15 +107,24 @@
           <input class="input" type="number" value="{{petAgeMonths}}" data-field="petAgeMonths" bindinput="input" maxlength="2" placeholder="0" disabled="{{busy}}"/>
           <text>个月</text>
         </view>
-        <view class="field-hint">{{personalMode ? '生日与年龄仅自己可见。先保存资料，再为它选择照片。' : '生日仅自己可见；公开主页展示换算后的年龄。先保存资料，再为它选择照片。'}}</view>
+        <view wx:if="{{friendFieldsVisible}}" class="pet-friend-fields">
+          <view class="row between"><view class="section-title">交友资料</view><text class="optional">{{friendEnabled ? '交友已开启' : '交友未开启'}}</text></view>
+          <view wx:if="{{friendLoading}}" class="field-hint">正在读取交友资料…</view>
+          <view wx:elif="{{friendError}}" class="error-box"><text>{{friendError}}</text><button class="btn btn-secondary" bindtap="reloadFriendFields" disabled="{{busy}}">重新读取</button></view>
+          <block wx:else>
+            <view class="field"><view class="label">公开活动范围</view><view class="pet-area-fields"><input class="input" placeholder="城市，例如上海" value="{{petFriendDraft.city}}" data-key="city" bindinput="inputFriendField" maxlength="20" disabled="{{busy}}"/><input class="input" placeholder="片区，例如闵行莘庄" value="{{petFriendDraft.district}}" data-key="district" bindinput="inputFriendField" maxlength="20" disabled="{{busy}}"/></view></view>
+            <view wx:for="{{friendSingleGroups}}" wx:for-item="group" wx:key="key" class="field"><view class="label">{{group.label}}</view><view class="pet-friend-options"><button wx:for="{{group.choices}}" wx:key="value" class="privacy-option {{item.selected ? 'active' : ''}}" data-key="{{group.key}}" data-value="{{item.value}}" bindtap="pickFriendField" aria-pressed="{{item.selected}}" disabled="{{busy}}">{{item.label}}</button></view></view>
+            <view class="label pet-preference-heading">朋友偏好 · 可多选</view>
+            <view wx:for="{{friendMultiGroups}}" wx:for-item="group" wx:key="key" class="field"><view class="label">{{group.label}}</view><view class="pet-friend-options"><button wx:for="{{group.choices}}" wx:key="value" class="privacy-option {{item.selected ? 'active' : ''}}" data-key="{{group.key}}" data-value="{{item.value}}" bindtap="pickFriendField" aria-pressed="{{item.selected}}" disabled="{{busy}}">{{item.label}}</button></view></view>
+          </block>
+        </view>
         <view class="pet-editor-actions">
           <button class="btn btn-secondary" bindtap="closePetEditor" disabled="{{busy}}">取消</button>
-          <button class="btn btn-primary" bindtap="savePet" disabled="{{busy}}" loading="{{busy}}">保存宠物</button>
+          <button class="btn btn-primary" bindtap="savePet" disabled="{{busy || friendLoading || friendError || (!editingPetId && (!petDraftPhoto || petDraftPhoto.status !== 'ready'))}}" loading="{{busy}}">保存宠物</button>
         </view>
       </view>
       <view wx:if="{{!personalMode && hasPet}}" class="pet-display-setting">
         <view class="label">在头像旁展示第一只宠物</view>
-        <view class="pet-display-description">仅展示名字与种类。完整宠物资料和照片由下方主页公开范围控制。</view>
         <view class="privacy-options">
           <button class="privacy-option {{showPet ? '' : 'active'}}" bindtap="petDisplayState" data-value="no" disabled="{{busy}}" aria-pressed="{{!showPet}}">不展示</button>
           <button class="privacy-option {{showPet ? 'active' : ''}}" bindtap="petDisplayState" data-value="yes" disabled="{{busy}}" aria-pressed="{{showPet}}">展示名字与种类</button>
@@ -113,8 +136,12 @@
         <image class="profile-avatar" src="{{avatar}}" mode="aspectFill"/>
         <view class="intro-copy">
           <view class="section-title">关于我</view>
-          <view class="small muted">{{personalMode ? '昵称和头像用于自己的档案' : '昵称和默认头像随公开内容展示'}}</view>
         </view>
+      </view>
+      <view wx:if="{{!personalMode}}" class="profile-identity">
+        <view class="row between identity-status"><text>实名认证</text><text class="identity-pending">待接入</text></view>
+        <button class="identity-entry" bindtap="verifyIdentity" disabled="{{busy}}"><text>手机号核验</text><view class="identity-tail"><text>{{verificationLabel}}</text><text aria-hidden="true">›</text></view></button>
+        <view wx:if="{{verificationError}}" class="field-hint">{{verificationError}}<button class="btn btn-ghost" bindtap="refreshVerification" disabled="{{busy}}">重新读取</button></view>
       </view>
       <view class="field">
         <view class="label">昵称 <text class="required">必填</text>
@@ -124,16 +151,10 @@
       <view class="field">
         <view class="label">私人生活片区 <text class="optional">选填</text>
         </view>
-        <picker range="{{areas}}" value="{{areaIndex}}" bindchange="selectArea" disabled="{{busy}}">
-          <view class="input picker-value row between">
-            <text>{{areas[areaIndex]}}</text>
-            <text class="picker-chevron">⌄</text>
-          </view>
-        </picker>
-        <view class="field-hint">{{personalMode ? '用于自己的生活记录，仅保存在当前设备。' : '此片区仅自己可见，不会自动带入下方的公开活动片区。'}}</view>
+        <input class="input" value="{{privateArea}}" data-field="privateArea" bindinput="input" maxlength="40" placeholder="例如：闵行莘庄" disabled="{{busy}}"/>
       </view>
       <view class="field">
-        <view class="label">一句自我介绍 <text class="optional">{{personalMode ? '选填 · 仅自己可见' : '选填 · 由下方公开范围决定'}}</text>
+        <view class="label">一句自我介绍 <text class="optional">选填</text>
         </view>
         <textarea class="textarea bio-input" value="{{bio}}" data-field="bio" bindinput="input" maxlength="150" placeholder="记录喜欢的动物、日常爱好，或者此刻想记下的小事…" disabled="{{busy}}"/>
         <view class="word-count">{{bio.length}} / 150</view>
@@ -141,16 +162,13 @@
     </view>
     <view wx:if="{{!personalMode}}" id="profile-privacy" class="privacy-form card">
       <view class="section-title">主页介绍的公开范围</view>
-      <view class="privacy-description">此开关控制主页中的简介与宠物详情，头像旁的宠物展示由上方独立设置。「私人生活片区」始终不公开；加入附近宠友时，可在下方另选「公开活动片区」。</view>
       <view class="privacy-options">
         <button class="privacy-option {{publicProfile ? '' : 'active'}}" bindtap="privacyState" data-value="private" disabled="{{busy}}" aria-pressed="{{!publicProfile}}">仅自己可见</button>
         <button class="privacy-option {{publicProfile ? 'active' : ''}}" bindtap="privacyState" data-value="public" disabled="{{busy}}" aria-pressed="{{publicProfile}}">公开到我的主页</button>
       </view>
-      <view class="privacy-current">{{publicProfile ? '保存后，其他用户可以在你的主页看到简介及已填写的宠物资料。' : showPet ? '简介保持私密；宠物名字和类型按头像旁展示设置公开。' : '简介与宠物仅自己可见，其他人仍可查看公开分享与关注数量。'}}</view>
     </view>
     <view wx:if="{{!personalMode}}" class="neighbor-form card">
       <view class="section-title">加入附近宠友</view>
-      <view class="privacy-description">独立选择是否展示名片。活动片区会公开；上方的私人生活片区不会自动带入。保存后生效。</view>
       <view class="privacy-options">
         <button class="privacy-option {{neighborVisible ? '' : 'active'}}" bindtap="neighborState" data-value="no" disabled="{{busy}}" aria-pressed="{{!neighborVisible}}">暂不加入</button>
         <button class="privacy-option {{neighborVisible ? 'active' : ''}}" bindtap="neighborState" data-value="yes" disabled="{{busy}}" aria-pressed="{{neighborVisible}}">展示我的名片</button>
@@ -165,29 +183,24 @@
             </view>
           </picker>
         </view>
-        <view class="field-hint">完成手机号核验后可加入。已公开的宠物会出现在「宠物邻居」；未展示宠物资料时，出现在「爱宠同好」。宠物与简介继续遵循上方公开设置。</view>
         <view class="residence-setting">
           <view class="label">展示居住地大致距离 <text class="optional">独立选填</text>
           </view>
-          <view class="privacy-description">双方都开启才显示约距范围。手选位置在本机转换为约 1 km 网格，仅保存粗网格，不保存门牌、地址或原始坐标，不提供到人导航。</view>
           <view class="privacy-options">
             <button class="privacy-option {{residenceSharing ? '' : 'active'}}" bindtap="residenceState" data-value="no" disabled="{{busy}}" aria-pressed="{{!residenceSharing}}">不展示</button>
             <button class="privacy-option {{residenceSharing ? 'active' : ''}}" bindtap="residenceState" data-value="yes" disabled="{{busy}}" aria-pressed="{{residenceSharing}}">展示大致距离</button>
           </view>
           <block wx:if="{{residenceSharing}}">
-            <view class="residence-status">{{residenceCell ? '已选好居住范围 · 保存后生效' : '尚未选择居住范围'}}</view>
+            <view class="residence-status">{{residenceCell ? '已选好居住范围' : '尚未选择居住范围'}}</view>
             <button class="btn btn-secondary residence-picker" bindtap="chooseResidence" disabled="{{busy}}">{{residenceCell ? '重新选择居住位置' : '手选居住位置'}}</button>
-            <view class="field-hint">居住位置每 24 小时可更新一次。关闭展示后保存，会清除已存的居住网格；退出附近宠友也会清除。</view>
           </block>
         </view>
       </block>
-      <view wx:else class="field-hint">保存后退出附近宠友，并关闭居住距离、清除居住网格。公开日常仍可正常浏览。</view>
     </view>
     <view class="profile-save">
       <button class="btn btn-primary save-button" bindtap="save" loading="{{busy}}" disabled="{{busy}}">{{personalMode ? '保存私人资料' : '保存我的介绍'}}</button>
       <view wx:if="{{!personalMode}}" class="profile-share">
         <button class="btn btn-secondary" bindtap="openPublicProfile" disabled="{{busy}}">打开已保存的主页与分享</button>
-        <view class="field-hint">先保存上方的公开范围，再到主页分享。朋友只能看到你已公开的资料；生日、私人生活片区和未公开日记不会随主页分享。</view>
       </view>
     </view>
   </block>

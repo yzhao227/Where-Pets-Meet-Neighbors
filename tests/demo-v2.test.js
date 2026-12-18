@@ -600,3 +600,12 @@ test('circle and author browsing apply exclusions before pagination while person
   assert.ok((await f.api.call('listPosts', { bookmarked: true })).items.some(post => post.id === 'hidden-demo-44'));
   assert.equal((await f.api.call('getPost', { id: 'hidden-demo-44' })).post.text, '独立的测试内容 44');
 });
+
+test('private living area accepts custom text with length checks and stays out of public profiles',async()=>{
+ const f=await fixture();
+ await f.api.call('updateProfile',{area:' 自填莘庄片区 '});
+ assert.equal((await f.api.call('bootstrap')).user.area,'自填莘庄片区');
+ assert.equal((await f.api.call('getUserProfile',{userId:'demo-self'})).user.area,undefined);
+ await assert.rejects(f.api.call('updateProfile',{area:'区'.repeat(41)}),{code:'INVALID_INPUT'});
+ await f.api.call('updateProfile',{area:''});assert.equal((await f.api.call('bootstrap')).user.area,'');
+});

@@ -117,3 +117,10 @@ button{border:0;}
 .image-viewer .viewer-toolbar .viewer-scale{width:76px;font-size:12px;font-weight:400;white-space:nowrap;}
 .image-viewer .viewer-counter{top:24px;bottom:auto;left:22px;color:#8C7973;font-size:12px;}
 .image-viewer .viewer-previous,.image-viewer .viewer-next{bottom:24px;width:36px;height:36px;background:transparent;color:#715F59;}
+
+/* Browser-only friendship trial: use the phone's content box, never host vh. */
+#mini-page:has(.pf-trial-page),#mini-page:has(> .trial-page){display:flex;flex-direction:column;min-height:0}
+#mini-page:has(.pf-trial-page) .community-navbar{flex-shrink:0}
+#mini-page:has(.pf-trial-page) .community-page{display:flex;flex-direction:column;flex:1;min-height:0}
+#mini-page:has(.pf-trial-page) .feed-navigation{flex-shrink:0}
+#mini-page:has(.pf-trial-page) .friendship-panel{display:flex;flex-direction:column;flex:1;min-height:0;background:transparent}

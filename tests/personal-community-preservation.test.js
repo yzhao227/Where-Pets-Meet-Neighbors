@@ -24,7 +24,9 @@ async function fixture() {
   const personal = createApi(platform, { productMode: 'personal', mode: 'demo' });
   await personal.call('bootstrap');
   const post = (await personal.call('createPost', { visibility: 'private', title: '旧私人日记', text: '不能自动发布的正文' })).post;
-  await personal.call('savePet', { name: '私人小猫', type: 'cat', breed: '家猫' });
+  const photo = await personal.call('createPetUploadTicket', { extension: 'jpg' });
+  await personal.call('completeUpload', { ticketId: photo.ticketId, fileId: 'wxfile://fixture-private-pet.jpg' });
+  await personal.call('savePet', { name: '私人小猫', type: 'cat', breed: '家猫', photoTicketId: photo.ticketId });
   data.set(DRAFTS, { 'personal:personal:demo-self': { version: 1, text: '原来的私人草稿', visibility: 'private', images: ['wxfile://draft'] },
     'demo:demo-self': { version: 1, text: '当前社区草稿' }, 'demo:other': { version: 1, text: '其他账号草稿' } });
   return { data, removed, platform, community, personal, post, cloudCalls, controls };

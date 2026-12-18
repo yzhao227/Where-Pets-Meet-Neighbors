@@ -468,7 +468,7 @@ test('uploads require ticket ownership, exact cloud path, moderation and server-
 
 test('input validation rejects malformed profile, oversized content, foreign replies, and invalid event fields', async () => {
   const f = await fixture(); const post = await postFor(f); const other = await postFor(f, 'bob');
-  await rejects(f.call('alice', 'updateProfile', { nickname: 'a', area: '未开放片区', bio: '', pet: null }), 'INVALID_INPUT');
+  await rejects(f.call('alice', 'updateProfile', { nickname: 'a', area: { invalid: true }, bio: '', pet: null }), 'INVALID_INPUT');
   await rejects(f.call('alice', 'updateProfile', { nickname: 'a', area: '公园片区', bio: '', pet: { name: '猫', type: 'invalid' } }), 'INVALID_INPUT');
   await rejects(f.call('alice', 'createPost', { circleId: 'neighbors', text: 'a'.repeat(1001), images: [] }), 'INVALID_INPUT');
   await rejects(f.call('alice', 'addComment', { targetType: 'post', targetId: post.id, text: ' ' }), 'INVALID_INPUT');
@@ -1525,3 +1525,12 @@ test('circle and author exclusions retain sparse cursor progress and do not limi
 });
 
 module.exports = { memoryRepository };
+
+test('custom private area does not require an operating-area option or become public',async()=>{
+ const f=await fixture();
+ await f.call('bob','updateProfile',{area:' 自填莘庄片区 '});
+ assert.equal((await f.call('bob','bootstrap')).user.area,'自填莘庄片区');
+ assert.equal((await f.call('alice','getUserProfile',{userId:idFor('bob')})).user.area,undefined);
+ await rejects(f.call('bob','updateProfile',{area:'区'.repeat(41)}),'INVALID_INPUT');
+ await f.call('bob','updateProfile',{area:''});assert.equal((await f.call('bob','bootstrap')).user.area,'');
+});

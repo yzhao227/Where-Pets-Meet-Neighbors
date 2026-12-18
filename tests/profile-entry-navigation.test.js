@@ -35,8 +35,9 @@ function fixture(t, { personalMode = false } = {}) {
   vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/pages/profile/index'), 'utf8'), {
     wx: platform,
     require(request) {
-      if (request === '../_shared') return { ...shared, personalMode };
+      if (request === '../_shared') return { ...shared, personalMode, openVerification: from => { effects.verificationFrom = from; } };
       if (request.startsWith('../../data/')) return require('../miniprogram/data/' + request.slice('../../data/'.length));
+      if (request === './friend-fields') return require('../miniprogram/pages/profile/friend-fields');
       throw new Error('Unexpected module: ' + request);
     }
   });
@@ -116,4 +117,17 @@ test('the retained personal version does not try to scroll to absent community p
   const { page, effects, render } = fixture(t, { personalMode: true });
   page.onReady(); await page.onLoad({ section: 'privacy' }); render();
   assert.deepEqual(effects.scrolls, []);
+});
+
+
+test('verification return updates only the truthful phone status and preserves unsaved profile fields',async t=>{
+ const {page,boot,effects,handlers}=fixture(t);await page.onLoad({});
+ assert.equal(page.data.verificationLabel,'未核验');
+ page.input({currentTarget:{dataset:{field:'privateArea'}},detail:{value:'未保存片区'}});
+ page.input({currentTarget:{dataset:{field:'nickname'}},detail:{value:'未保存昵称'}});
+ page.verifyIdentity();assert.equal(effects.verificationFrom,'me');
+ boot.user.verification={status:'demo_verified'};await page.onShow();
+ assert.equal(page.data.verificationLabel,'模拟核验');assert.equal(page.data.privateArea,'未保存片区');assert.equal(page.data.nickname,'未保存昵称');
+ boot.mode='cloud';boot.user.verification={status:'phone_verified'};await page.refreshVerification();assert.equal(page.data.verificationLabel,'手机号已核验');
+ handlers.bootstrap=()=>{throw Error('暂时离线');};await page.refreshVerification();assert.equal(page.data.verificationLabel,'待重新读取');assert.equal(page.data.privateArea,'未保存片区');
 });

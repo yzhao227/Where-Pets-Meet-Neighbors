@@ -59,7 +59,7 @@ function createPetPhotos(platform, api, config = {}) {
   async function process(record) {
     try {
       await ensure(record);
-      if (!record.ticketId) { const ticket = await api.call('createPetUploadTicket', { petId: record.petId, extension: record.extension }); Object.assign(record, ticket); save(record); }
+      if (!record.ticketId) { const ticket = await api.call('createPetUploadTicket', { ...(record.petId ? { petId: record.petId } : {}), extension: record.extension }); Object.assign(record, ticket); save(record); }
       if (!record.sourceFileId) {
         await ensure(record);
         if (demo) record.sourceFileId = record.localPath;
@@ -73,9 +73,10 @@ function createPetPhotos(platform, api, config = {}) {
       }
       await ensure(record);
       const status = await api.call(record.serverPending ? 'getUploadStatus' : 'completeUpload', record.serverPending ? { ticketId: record.ticketId } : { ticketId: record.ticketId, fileId: record.sourceFileId });
-      if (status.status === 'pending' || status.status === 'processing') { record.serverPending = true; record.status = 'pending'; record.message = '照片正在审核，现有照片会继续保留'; save(record); return { pending: true }; }
+      if (status.status === 'pending' || status.status === 'processing') { record.serverPending = true; record.status = 'pending'; record.message = record.petId ? '照片正在审核，现有照片会继续保留' : '照片正在审核，通过后可保存宠物'; save(record); return { pending: true }; }
       if (status.status !== 'complete' || !status.fileId) { record.status = status.status === 'rejected' ? 'rejected' : 'expired'; record.message = status.message || '照片未通过审核，请移除后重新选择'; save(record); return { pending: true }; }
       await ensure(record);
+      if (!record.petId) { record.status = 'ready'; record.message = ''; save(record); return { ready: true }; }
       const response = await api.call('setPetPhoto', { petId: record.petId, ticketId: record.ticketId });
       record.status = 'attached';
       try { save(record); if (!demo) await removeLocal(platform, record.localPath); forget(record); } catch (_) { response.localCleanupPending = true; }
@@ -112,7 +113,20 @@ function createPetPhotos(platform, api, config = {}) {
     }
     return { success: true };
   }
-  return { select: id => serial(() => select(id)), retry: id => serial(() => retry(id)), discard: id => serial(() => discard(id)),
+  async function finishDraft(ticketId) {
+    const record = owned(await owner(false)).find(item => !item.petId && item.ticketId === ticketId);
+    if (!record) return;
+    const boot = await api.call('bootstrap');
+    if (boot.user.id !== record.ownerId || !(boot.user.pets || []).some(pet => pet.photoTicketId === ticketId)) throw error('PET_PHOTO_REQUIRED', '请先保存宠物资料');
+    record.status = 'attached'; save(record);
+    if (!demo) await removeLocal(platform, record.localPath);
+    forget(record);
+  }
+  async function draft() {
+    const record = owned(await owner(false)).find(item => !item.petId);
+    return record ? { ticketId: record.ticketId || '', photo: record.localPath, status: record.status, message: record.message || '', retryable: !['rejected', 'expired', 'ready'].includes(record.status) } : null;
+  }
+  return { draft: () => serial(draft), finishDraft: ticketId => serial(() => finishDraft(ticketId)), select: id => serial(() => select(id)), retry: id => serial(() => retry(id)), discard: id => serial(() => discard(id)),
     pending: async () => owned(await owner(false)).map(item => ({ petId: item.petId, status: item.status, message: item.message || '照片尚未处理完成', retryable: !['rejected', 'expired'].includes(item.status) })) };
 }
 module.exports = { KEY, PERSONAL_KEY, createPetPhotos, clearLocalPetPhotos };

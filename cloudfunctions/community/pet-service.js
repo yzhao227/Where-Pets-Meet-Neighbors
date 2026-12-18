@@ -59,12 +59,25 @@ function createPetService({ repository: repo, now, uid, fail, requireUser, requi
   const handlers = {
     async listPets(payload, ctx) { return result(await requireUser(repo, ctx.userId, ctx.lifecycleId), ctx); },
     async savePet(payload, ctx) {
-      const fields = pets.validate(payload, now(), fail);
+      const { photoTicketId, ...input } = payload;
+      const fields = pets.validate(input, now(), fail);
       await moderateText([fields.name, fields.breed].filter(Boolean).join('\n'), ctx.openid);
       const next = await repo.transaction(async tx => {
         const user = await (payload.id ? requireUser(tx, ctx.userId, ctx.lifecycleId) : requireVerifiedUser(tx, ctx.userId, ctx.lifecycleId)), items = pets.list(user);
         if (payload.id) { locate(user, payload.id); Object.assign(items.find(pet => pet.id === payload.id), fields); }
-        else { if (items.length >= pets.MAX_PETS) fail('PET_LIMIT', '每个账号最多登记 ' + pets.MAX_PETS + ' 只宠物'); items.push({ id: 'pet-' + uid(), ...fields, photo: '', createdAt: now() }); }
+        else {
+          const ticket = typeof photoTicketId === 'string' && photoTicketId ? await tx.get('uploads', photoTicketId) : null;
+          const signature = JSON.stringify({ ...fields, ageRecordedAt: null });
+          if (!ticket || ticket.ownerId !== ctx.userId || ticket.purpose !== 'pet' || ticket.status !== 'complete' || !ticket.fileId || ticket.mediaType !== 'image' || ticket.postId || ticket.petRetired) fail('PET_PHOTO_REQUIRED', '请先上传宠物照片，审核通过后再保存');
+          if (ticket.petId) {
+            if (ticket.petCreation === signature && items.some(item => item.id === ticket.petId && item.photoTicketId === photoTicketId)) return user;
+            fail('PET_PHOTO_REQUIRED', '请为新宠物单独上传照片');
+          }
+          if (items.length >= pets.MAX_PETS) fail('PET_LIMIT', '每个账号最多登记 ' + pets.MAX_PETS + ' 只宠物');
+          const petId = 'pet-' + uid();
+          items.push({ id: petId, ...fields, photo: ticket.fileId, photoTicketId, createdAt: now() });
+          await tx.set('uploads', photoTicketId, { ...ticket, petId, petAttached: true, petCreation: signature });
+        }
         const next = { ...user, ...pets.projection(items), updatedAt: now() }; await tx.set('users', ctx.userId, next); return next;
       });
       return result(next, ctx, true);
@@ -80,15 +93,15 @@ function createPetService({ repository: repo, now, uid, fail, requireUser, requi
     },
     async createPetUploadTicket(payload, ctx) {
       if (Object.keys(payload).some(key => !['petId', 'extension'].includes(key))) fail('INVALID_INPUT', '宠物照片上传参数无效');
-      if (!storage || !storage.enabled) fail('UPLOAD_UNAVAILABLE', '宠物照片审核尚未配置，请先保存文字资料');
+      if (!storage || !storage.enabled) fail('UPLOAD_UNAVAILABLE', '宠物照片上传暂不可用，请稍后再试');
       if (!['jpg', 'png', 'webp'].includes(payload.extension)) fail('INVALID_INPUT', '请选择 JPG、PNG 或 WebP 宠物照片');
       await rateLimiter.consume(ctx.userId, 'createUploadTicket', ctx.lifecycleId);
       const ticketId = uid(), cloudPath = `community/incoming/${ctx.userId}/${ticketId}.${payload.extension}`;
       await repo.transaction(async tx => {
-        const user = await requireVerifiedUser(tx, ctx.userId, ctx.lifecycleId); locate(user, payload.petId);
-        await tx.set('uploads', ticketId, { ownerId: ctx.userId, cloudPath, extension: payload.extension, mediaType: 'image', purpose: 'pet', petId: payload.petId, status: 'pending', createdAt: now(), expiresAt: now() + 15 * 60 * 1000 });
+        const user = await requireVerifiedUser(tx, ctx.userId, ctx.lifecycleId); if (payload.petId !== undefined) locate(user, payload.petId);
+        await tx.set('uploads', ticketId, { ownerId: ctx.userId, cloudPath, extension: payload.extension, mediaType: 'image', purpose: 'pet', petId: payload.petId || '', status: 'pending', createdAt: now(), expiresAt: now() + 15 * 60 * 1000 });
       });
-      return { ticketId, cloudPath, purpose: 'pet', petId: payload.petId };
+      return { ticketId, cloudPath, purpose: 'pet', petId: payload.petId || '' };
     },
     async setPetPhoto(payload, ctx) {
       if (Object.keys(payload).some(key => !['petId', 'ticketId'].includes(key)) || typeof payload.ticketId !== 'string') fail('INVALID_INPUT', '请选择已审核完成的宠物照片，或移除现有照片');

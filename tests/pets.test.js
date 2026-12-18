@@ -14,6 +14,11 @@ const NOW = Date.UTC(2026, 8, 30);
 const signedPhoto = file => 'https://pet-media.example.invalid/' + encodeURIComponent(file);
 const fields = (name = '离线测试猫', type = 'cat') => ({ name, type, breed: '仅测试品种', birthDate: '2024-03-01', ageMonths: null });
 const rejects = (promise, code) => assert.rejects(promise, err => err.code === code);
+async function saveNewPet(api, input = fields()) {
+  const ticket = await api.call('createPetUploadTicket', { extension: 'jpg' });
+  await api.call('completeUpload', { ticketId: ticket.ticketId, fileId: 'wxfile://fixture-' + ticket.ticketId + '.jpg' });
+  return api.call('savePet', { ...input, photoTicketId: ticket.ticketId });
+}
 function demo() {
   const values = new Map(), removed = [];
   const platform = { getStorageSync: key => structuredClone(values.get(key) || ''), setStorageSync: (key, value) => values.set(key, structuredClone(value)), removeStorageSync: key => values.delete(key),
@@ -37,7 +42,16 @@ async function cloud(t, options = {}) {
     async moderateText() { if (rejectText) throw Object.assign(new Error('仅测试审核拒绝'), { code: 'CONTENT_REJECTED' }); }, ...options });
   const call = (who, action, payload = {}) => service.handle(action, payload, { openid: who });
   for (const who of ['alice', 'bob']) { await call(who, 'bootstrap'); await call(who, 'verifyPhone', { code: who, consent }); }
-  return { repo, service, call, removed, signatures, advance: n => { time += n; }, decide: value => { decision = value; }, failRemoval: value => { failRemoval = value; }, rejectText: value => { rejectText = value; }, holdSubmit: fn => { submitHook = fn; }, holdSigning: fn => { signingHook = fn; } };
+  async function createPet(who, input = fields()) {
+    const previous = decision;
+    const ticket = await call(who, 'createPetUploadTicket', { extension: 'jpg' });
+    await call(who, 'completeUpload', { ticketId: ticket.ticketId, fileId: 'cloud://test/' + ticket.cloudPath });
+    decision = 'pass';
+    try { await call(who, 'getUploadStatus', { ticketId: ticket.ticketId }); }
+    finally { decision = previous; }
+    return call(who, 'savePet', { ...input, photoTicketId: ticket.ticketId });
+  }
+  return { repo, service, call, createPet, removed, signatures, advance: n => { time += n; }, decide: value => { decision = value; }, failRemoval: value => { failRemoval = value; }, rejectText: value => { rejectText = value; }, holdSubmit: fn => { submitHook = fn; }, holdSigning: fn => { signingHook = fn; } };
 }
 
 test('pet field contract is identical in both deployments and legacy reads do not mutate user data', () => {
@@ -61,8 +75,8 @@ test('demo preserves multiple pets, legacy primary projection and independent pu
   await rejects(f.api.call('savePet', fields()), 'VERIFICATION_REQUIRED');
   assert.equal((await f.api.call('listPets')).pets.length, 0);
   await f.api.call('demoVerifyIdentity', { consent });
-  const first = (await f.api.call('savePet', fields())).pets[0];
-  const second = (await f.api.call('savePet', { ...fields('离线测试鸟', 'bird'), birthDate: '', ageMonths: 8 })).pets[1];
+  const first = (await saveNewPet(f.api)).pets[0];
+  const second = (await saveNewPet(f.api, { ...fields('离线测试鸟', 'bird'), birthDate: '', ageMonths: 8 })).pets[1];
   assert.deepEqual((await f.api.call('bootstrap')).user.pet, { name: first.name, type: 'cat' });
   await f.api.call('updateProfile', { nickname: '只改昵称' });
   assert.equal((await f.api.call('listPets')).pets.length, 2);
@@ -87,7 +101,7 @@ test('demo pet photos require owned completed dedicated tickets and retain old p
   await rejects(f.api.call('savePet', fields()), 'VERIFICATION_REQUIRED');
   await rejects(f.api.call('createPetUploadTicket', { petId: 'not-yet-created', extension: 'jpg' }), 'VERIFICATION_REQUIRED');
   await f.api.call('demoVerifyIdentity', { consent });
-  const pet = (await f.api.call('savePet', fields())).pets[0];
+  const pet = (await saveNewPet(f.api)).pets[0];
   const post = await f.api.call('createUploadTicket', { extension: 'jpg' }); await f.api.call('completeUpload', { ticketId: post.ticketId, fileId: 'wxfile://post-photo.jpg' });
   await rejects(f.api.call('setPetPhoto', { petId: pet.id, ticketId: post.ticketId }), 'FORBIDDEN');
   const ticket = await f.api.call('createPetUploadTicket', { petId: pet.id, extension: 'jpg' });
@@ -104,8 +118,8 @@ test('demo pet photos require owned completed dedicated tickets and retain old p
 });
 
 test('cloud pet photos stay private and cannot be attached before review or moved between pets or owners', async t => {
-  const f = await cloud(t), pet = (await f.call('alice', 'savePet', fields())).pets[0];
-  const other = (await f.call('alice', 'savePet', fields('第二只', 'rabbit'))).pets[1];
+  const f = await cloud(t), pet = (await f.createPet('alice')).pets[0];
+  const other = (await f.createPet('alice', fields('第二只', 'rabbit'))).pets[1];
   const ticket = await f.call('alice', 'createPetUploadTicket', { petId: pet.id, extension: 'jpg' });
   await rejects(f.call('bob', 'createPetUploadTicket', { petId: pet.id, extension: 'jpg' }), 'NOT_FOUND');
   await rejects(f.call('alice', 'setPetPhoto', { petId: pet.id, ticketId: ticket.ticketId }), 'FORBIDDEN');
@@ -135,7 +149,7 @@ test('cloud pet photos stay private and cannot be attached before review or move
 });
 
 test('cloud replacement commits the new photo before cleanup and account deletion clears retained photo bytes', async t => {
-  const f = await cloud(t), pet = (await f.call('alice', 'savePet', fields())).pets[0];
+  const f = await cloud(t), pet = (await f.createPet('alice')).pets[0];
   async function upload() { const ticket = await f.call('alice', 'createPetUploadTicket', { petId: pet.id, extension: 'jpg' }); await f.call('alice', 'completeUpload', { ticketId: ticket.ticketId, fileId: 'cloud://test/' + ticket.cloudPath }); f.decide('pass'); const result = await f.call('alice', 'getUploadStatus', { ticketId: ticket.ticketId }); return { ...ticket, ...result }; }
   const first = await upload(); await f.call('alice', 'setPetPhoto', { petId: pet.id, ticketId: first.ticketId });
   const next = await upload(); f.failRemoval(true);
@@ -150,7 +164,7 @@ test('cloud replacement commits the new photo before cleanup and account deletio
 });
 
 test('cloud pet photo signatures are withheld after public consent is withdrawn while signing is in flight', async t => {
-  const f = await cloud(t), pet = (await f.call('alice', 'savePet', fields())).pets[0];
+  const f = await cloud(t), pet = (await f.createPet('alice')).pets[0];
   const fileId = 'cloud://test/community/published/consent.jpg';
   const owner = await f.repo.get('users', idFor('alice'));
   await f.repo.set('users', owner._id, { ...owner, publicProfile: true, pets: owner.pets.map(item => ({ ...item, photo: fileId })) });
@@ -167,7 +181,7 @@ test('cloud pet photo signatures are withheld after public consent is withdrawn 
 });
 
 test('cloud pet signing failures never expose raw IDs or turn a committed edit into a repeatable failure', async t => {
-  const f = await cloud(t), pet = (await f.call('alice', 'savePet', fields())).pets[0];
+  const f = await cloud(t), pet = (await f.createPet('alice')).pets[0];
   const fileId = 'cloud://test/community/published/offline.jpg';
   const owner = await f.repo.get('users', idFor('alice'));
   await f.repo.set('users', owner._id, { ...owner, pets: owner.pets.map(item => ({ ...item, photo: fileId })) });
@@ -185,7 +199,7 @@ test('cloud pet signing failures never expose raw IDs or turn a committed edit i
 });
 
 test('deleting a pet during a quarantine write retains the ticket until the writer settles and cleanup can retry', async t => {
-  const f = await cloud(t), pet = (await f.call('alice', 'savePet', fields())).pets[0];
+  const f = await cloud(t), pet = (await f.createPet('alice')).pets[0];
   const ticket = await f.call('alice', 'createPetUploadTicket', { petId: pet.id, extension: 'jpg' });
   let started, release;
   const ready = new Promise(resolve => { started = resolve; }), wait = new Promise(resolve => { release = resolve; });
@@ -205,7 +219,7 @@ test('deleting a pet during a quarantine write retains the ticket until the writ
 test('pet photo retry owns a separate durable queue and never consumes a post draft or its attachments', async () => {
   const f = demo(), api = createApi(f.platform, { mode: 'demo' }, { now: () => NOW });
   await api.call('bootstrap'); await api.call('demoVerifyIdentity', { consent });
-  const pet = (await api.call('savePet', fields())).pets[0];
+  const pet = (await saveNewPet(api)).pets[0];
   const postDraft = { 'demo:demo-self': { version: 1, text: '尚未发布的私人草稿' } }, postQueue = { version: 1, items: [{ ownerId: 'demo-self', localPath: 'wxfile://post-draft.jpg', status: 'retry' }] };
   f.platform.setStorageSync('youchong.privateDrafts.v1', postDraft); f.platform.setStorageSync('youchong.uploadQueue.v1', postQueue);
   let failOnce = true;
@@ -223,5 +237,80 @@ test('pet photo retry owns a separate durable queue and never consumes a post dr
 test('cloud creation requires existing verification before moderation or persistence',async t=>{
  const f=await cloud(t);await f.call('unverified-pet-owner','bootstrap');
  await rejects(f.call('unverified-pet-owner','savePet',fields()),'VERIFICATION_REQUIRED');assert.equal((await f.call('unverified-pet-owner','listPets')).pets.length,0);
- await f.call('unverified-pet-owner','verifyPhone',{code:'new-owner',consent});assert.equal((await f.call('unverified-pet-owner','savePet',fields())).pets.length,1);
+ await f.call('unverified-pet-owner','verifyPhone',{code:'new-owner',consent});assert.equal((await f.createPet('unverified-pet-owner')).pets.length,1);
+});
+
+test('new pets require a completed owned draft photo; retrying save does not duplicate pets', async t => {
+  const f = demo(); await f.api.call('bootstrap'); await f.api.call('demoVerifyIdentity', { consent });
+  const g = await cloud(t);
+  for (const [call, approve] of [
+    [(action, payload) => f.api.call(action, payload), async ticket => f.api.call('completeUpload', { ticketId: ticket.ticketId, fileId: 'wxfile://new-pet.jpg' })],
+    [(action, payload) => g.call('alice', action, payload), async ticket => { await g.call('alice', 'completeUpload', { ticketId: ticket.ticketId, fileId: 'cloud://test/' + ticket.cloudPath }); g.decide('pass'); await g.call('alice', 'getUploadStatus', { ticketId: ticket.ticketId }); }]
+  ]) {
+    await rejects(call('savePet', fields()), 'PET_PHOTO_REQUIRED');
+    const ticket = await call('createPetUploadTicket', { extension: 'jpg' });
+    const draft = { ...fields(), photoTicketId: ticket.ticketId };
+    await rejects(call('savePet', draft), 'PET_PHOTO_REQUIRED');
+    assert.equal((await call('listPets')).pets.length, 0);
+    await approve(ticket);
+    const saved = await call('savePet', draft); assert.ok(saved.pets[0].photo);
+    assert.equal((await call('savePet', draft)).pets.length, 1);
+    await rejects(call('savePet', { ...draft, name: '不能复用照片新建' }), 'PET_PHOTO_REQUIRED');
+  }
+});
+
+test('new pet photos reject foreign, post, discarded and rejected tickets while preserving legacy pets', async t => {
+  const f = await cloud(t);
+  const ticket = await f.call('alice', 'createPetUploadTicket', { extension: 'jpg' });
+  await f.call('alice', 'completeUpload', { ticketId: ticket.ticketId, fileId: 'cloud://test/' + ticket.cloudPath });
+  f.decide('pass'); await f.call('alice', 'getUploadStatus', { ticketId: ticket.ticketId });
+  await rejects(f.call('bob', 'savePet', { ...fields(), photoTicketId: ticket.ticketId }), 'PET_PHOTO_REQUIRED');
+  const post = await f.call('alice', 'createUploadTicket', { extension: 'jpg' });
+  await f.call('alice', 'completeUpload', { ticketId: post.ticketId, fileId: 'cloud://test/' + post.cloudPath });
+  await f.call('alice', 'getUploadStatus', { ticketId: post.ticketId });
+  await rejects(f.call('alice', 'savePet', { ...fields(), photoTicketId: post.ticketId }), 'PET_PHOTO_REQUIRED');
+  await f.call('alice', 'discardPetUpload', { ticketId: ticket.ticketId });
+  await rejects(f.call('alice', 'savePet', { ...fields(), photoTicketId: ticket.ticketId }), 'PET_PHOTO_REQUIRED');
+  const rejected = await f.call('alice', 'createPetUploadTicket', { extension: 'jpg' });
+  await f.call('alice', 'completeUpload', { ticketId: rejected.ticketId, fileId: 'cloud://test/' + rejected.cloudPath });
+  f.decide('reject'); await f.call('alice', 'getUploadStatus', { ticketId: rejected.ticketId });
+  await rejects(f.call('alice', 'savePet', { ...fields(), photoTicketId: rejected.ticketId }), 'PET_PHOTO_REQUIRED');
+  assert.equal((await f.call('alice', 'listPets')).pets.length, 0);
+  const user = await f.repo.get('users', idFor('alice'));
+  await f.repo.set('users', user._id, { ...user, pets: [{ id: 'legacy', ...fields(), photo: '' }] });
+  assert.equal((await f.call('alice', 'savePet', { ...fields('旧宠物仍能编辑'), id: 'legacy' })).pets[0].name, '旧宠物仍能编辑');
+});
+
+test('new pet photo draft survives upload failure and reload without creating an incomplete pet', async () => {
+  const f = demo(); await f.api.call('bootstrap'); await f.api.call('demoVerifyIdentity', { consent });
+  let offline = true;
+  const api = { call(action, payload) { if (offline && action === 'completeUpload') throw Object.assign(Error('offline'), { code: 'NETWORK_ERROR' }); return f.api.call(action, payload); } };
+  const client = createPetPhotos(f.platform, api, { mode: 'demo' });
+  await rejects(client.select(''), 'NETWORK_ERROR');
+  assert.equal((await client.draft()).status, 'retry');
+  assert.equal((await f.api.call('listPets')).pets.length, 0);
+  offline = false;
+  const resumed = createPetPhotos(f.platform, api, { mode: 'demo' });
+  await resumed.retry(''); const ready = await resumed.draft();
+  assert.equal(ready.status, 'ready'); assert.ok(ready.photo);
+  await rejects(resumed.finishDraft(ready.ticketId), 'PET_PHOTO_REQUIRED');
+  const input = { ...fields(), photoTicketId: ready.ticketId };
+  await f.api.call('savePet', input);
+  await f.api.call('savePet', input); // Lost response retry.
+  assert.equal((await f.api.call('listPets')).pets.length, 1);
+  await resumed.finishDraft(ready.ticketId);
+  assert.equal(await resumed.draft(), null);
+  assert.equal(f.removed.includes(ready.photo), false);
+});
+
+test('sex and neuter status persist in both services; old edits preserve them and invalid values fail', async t => {
+ const f=demo();await f.api.call('bootstrap');await f.api.call('demoVerifyIdentity',{consent});const g=await cloud(t);
+ for(const [call,create] of [[(action,p)=>f.api.call(action,p),p=>saveNewPet(f.api,p)],[(action,p)=>g.call('alice',action,p),p=>g.createPet('alice',p)]]){
+  const pet=(await create({...fields(),sex:'female',neuter:'yes'})).pets[0];
+  assert.equal(pet.sex,'female');assert.equal(pet.neuter,'yes');
+  const edited=(await call('savePet',{...fields('只改名字'),id:pet.id})).pets[0];
+  assert.equal(edited.sex,'female');assert.equal(edited.neuter,'yes');
+  for(const patch of [{sex:'guess'},{neuter:false}])await rejects(call('savePet',{...fields(),id:pet.id,...patch}),'INVALID_INPUT');
+  assert.equal((await call('listPets')).pets[0].name,'只改名字');
+ }
 });

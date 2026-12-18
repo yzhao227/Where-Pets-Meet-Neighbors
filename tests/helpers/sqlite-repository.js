@@ -13,7 +13,8 @@ function createSqliteRepository(filename) {
   const enqueue = task => { const job = lock.then(task); lock = job.catch(() => {}); return job; };
   const read = (name, id) => { const row = select.get(name, id); return row ? JSON.parse(row.body) : null; };
   const compare = (actual, expected) => {
-    if (!expected || typeof expected !== 'object') return actual === expected;
+    // Match the array-membership query used by CloudBase for conversation members.
+    if (!expected || typeof expected !== 'object') return Array.isArray(actual) ? actual.includes(expected) : actual === expected;
     return Object.entries(expected).every(([op, value]) => ({ lt: () => actual < value, lte: () => actual <= value, gt: () => actual > value,
       gte: () => actual >= value, neq: () => actual !== value, in: () => value.includes(actual) })[op]());
   };

@@ -32,7 +32,24 @@
     }
   },
   "packOptions": {
-    "ignore": [],
+    "ignore": [
+      {
+        "type": "file",
+        "value": "assets/tab-pet-friends.png"
+      },
+      {
+        "type": "file",
+        "value": "assets/tab-pet-friends-active.png"
+      },
+      {
+        "type": "file",
+        "value": "assets/tab-publish.png"
+      },
+      {
+        "type": "file",
+        "value": "assets/tab-publish-active.png"
+      }
+    ],
     "include": [
       {
         "type": "file",

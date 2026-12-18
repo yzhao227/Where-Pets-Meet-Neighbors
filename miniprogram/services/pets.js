@@ -15,12 +15,25 @@ function dispatch(state, user, action, payload, helpers) {
   };
   if (action === 'listPets') return result();
   if (action === 'savePet') {
-    const fields = pets.validate(payload, now(), fail);
+    const { photoTicketId, ...input } = payload;
+    const fields = pets.validate(input, now(), fail);
     if (payload.id) Object.assign(find(payload.id), fields);
-    else { if (items.length >= pets.MAX_PETS) fail('PET_LIMIT', '每个账号最多登记 ' + pets.MAX_PETS + ' 只宠物'); items.push({ id: id(state, 'pet'), ...fields, photo: '', createdAt: now() }); }
+    else {
+      const ticket = state.uploads.find(item => item.ticketId === photoTicketId && item.userId === user.id && item.purpose === 'pet');
+      const signature = JSON.stringify({ ...fields, ageRecordedAt: null });
+      if (!ticket || ticket.status !== 'complete' || !ticket.fileId || ticket.mediaType !== 'image' || ticket.postId || ticket.petRetired) fail('PET_PHOTO_REQUIRED', '请先上传宠物照片，处理完成后再保存');
+      if (ticket.petId) {
+        if (ticket.petCreation === signature && items.some(item => item.id === ticket.petId && item.photoTicketId === photoTicketId)) return result();
+        fail('PET_PHOTO_REQUIRED', '请为新宠物单独上传照片');
+      }
+      if (items.length >= pets.MAX_PETS) fail('PET_LIMIT', '每个账号最多登记 ' + pets.MAX_PETS + ' 只宠物');
+      const petId = id(state, 'pet');
+      items.push({ id: petId, ...fields, photo: ticket.fileId, photoTicketId, createdAt: now() });
+      Object.assign(ticket, { petId, petAttached: true, petCreation: signature });
+    }
     commit(); return result();
   }
-  const pet = action === 'discardPetUpload' ? null : find(payload.petId);
+  const pet = action === 'discardPetUpload' || action === 'createPetUploadTicket' && payload.petId === undefined ? null : find(payload.petId);
   if (action === 'deletePet') {
     items.splice(items.indexOf(pet), 1); commit();
     state.uploads.filter(item => item.userId === user.id && item.purpose === 'pet' && item.petId === pet.id).forEach(retire);
@@ -31,8 +44,8 @@ function dispatch(state, user, action, payload, helpers) {
     if (Object.keys(payload).some(key => !['petId', 'extension'].includes(key))) fail('INVALID_INPUT', '宠物照片上传参数无效');
     if (!['jpg', 'png', 'webp'].includes(payload.extension)) fail('INVALID_INPUT', '请选择 JPG、PNG 或 WebP 宠物照片');
     const ticketId = id(state, 'upload'), cloudPath = 'demo-uploads/' + user.id + '/' + ticketId + '.' + payload.extension;
-    state.uploads.push({ ticketId, cloudPath, userId: user.id, purpose: 'pet', petId: pet.id, mediaType: 'image', status: 'pending', createdAt: now(), extension: payload.extension });
-    return { ticketId, cloudPath, purpose: 'pet', petId: pet.id };
+    state.uploads.push({ ticketId, cloudPath, userId: user.id, purpose: 'pet', petId: pet ? pet.id : '', mediaType: 'image', status: 'pending', createdAt: now(), extension: payload.extension });
+    return { ticketId, cloudPath, purpose: 'pet', petId: pet ? pet.id : '' };
   }
   if (action === 'discardPetUpload') {
     const ticket = state.uploads.find(item => item.ticketId === payload.ticketId && item.userId === user.id && item.purpose === 'pet');

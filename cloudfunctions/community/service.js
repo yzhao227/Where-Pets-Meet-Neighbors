@@ -1011,8 +1011,6 @@ function createService({ repository: repo, now = Date.now, randomId = () => cryp
       const bio = payload.bio === undefined ? undefined : string(payload.bio, '个人介绍', 0, 160);
       const publicProfile = payload.publicProfile === undefined ? undefined : boolean(payload.publicProfile, '公开资料选项');
       const showPet = payload.showPet === undefined ? undefined : boolean(payload.showPet, '头像宠物展示选项');
-      const settings = await getSettings();
-      if (area && !settings.areas.includes(area)) fail('INVALID_INPUT', '请选择已开放的片区');
       let pet = payload.pet === undefined ? undefined : null;
       if (payload.pet !== null && payload.pet !== undefined) {
         if (!object(payload.pet) || !['cat', 'dog', 'other'].includes(payload.pet.type)) fail('INVALID_INPUT', '宠物类型不正确');

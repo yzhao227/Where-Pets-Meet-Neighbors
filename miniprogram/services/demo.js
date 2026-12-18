@@ -547,12 +547,21 @@ function createDemoService(platform, options) {
         persist(state); return result;
       }
       const result = petFriendship.dispatch(state, user, action, payload, helpers);
-      if (petFriendship.WRITES.includes(action)) persist(state);
+      if (petFriendship.WRITES.includes(action) || helpers.dailyChanged) persist(state);
       return result;
     }
     if (petService.handles(action)) {
-      const response = petService.dispatch(state, user, action, payload, { now, id, failure, platform: cleanupPlatform });
+      const { friendship, ...petPayload } = payload;
+      if (friendship !== undefined && (action !== 'savePet' || !friendship || Array.isArray(friendship) || typeof friendship !== 'object' || Object.keys(friendship).some(key => !['expectedRevision','city','district','size','energy','meeting','traits','note','socialStyle','friendTypes','friendSexes','friendAges','friendSizes','friendEnergies','availableTimes'].includes(key)))) throw failure('INVALID_INPUT', '交友资料参数无效');
+      const response = petService.dispatch(state, user, action, petPayload, { now, id, failure, platform: cleanupPlatform });
+      if (friendship !== undefined) {
+        const petId = petPayload.id || response.pets.find(pet => pet.photoTicketId === petPayload.photoTicketId)?.id;
+        const old = state.petFriendCards.find(card => card.ownerId === user.id && card.petId === petId);
+        if (old?.enabled && user.verification.status !== 'demo_verified') throw failure('VERIFICATION_REQUIRED', '请先完成本机模拟核验');
+        petFriendship.dispatch(state, user, 'savePetFriendCard', { ...friendship, petId, enabled: old?.enabled === true, saveDraft: true }, { now, id, failure, textField, isBlockedPair });
+      }
       if (action === 'deletePet') {
+        require('./pet-friend-daily').remove(state, user.id, payload.petId);
         state.petFriendCards = state.petFriendCards.filter(x => x.ownerId !== user.id || x.petId !== payload.petId);
         state.petFriendChoices = state.petFriendChoices.filter(x => !(x.fromUserId === user.id && x.fromPetId === payload.petId || x.toUserId === user.id && x.toPetId === payload.petId));
       }
@@ -875,7 +884,6 @@ function createDemoService(platform, options) {
       case 'updateProfile': {
         const nickname = payload.nickname === undefined ? user.nickname : textField(payload.nickname, '昵称', 1, 24);
         const area = payload.area === undefined ? user.area || '' : textField(payload.area, '生活片区', 0, 40);
-        if (payload.area !== undefined && area && area !== user.area && state.settings.areas.indexOf(area) === -1) throw failure('INVALID_INPUT', '请选择所在片区，也可以暂不填写');
         const bio = payload.bio === undefined ? user.bio || '' : textField(payload.bio, '个人简介', 0, 160);
         let pet = payload.pet === undefined ? user.pet || null : null;
         if (payload.pet !== null && payload.pet !== undefined) {

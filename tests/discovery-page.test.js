@@ -929,7 +929,7 @@ test('activity calendar lives alongside discovery feeds and opens existing event
     dateLabel: '测试日期', petPolicy: { status: 'unknown', text: '待确认' } };
   const { effects } = fixture(t, async action => action === 'listPlaces' ? { items: [record] } : { items: [post('kept-feed')] });
   const page = await mount(t);
-  assert.deepEqual(page.data.feeds.map(item => item.name), ['发现', '关注', '活动', '交友']);
+  assert.deepEqual(page.data.feeds.map(item => item.name), ['发现', '关注', '活动', '宠邻']);
   const before = structuredClone(page.data.posts);
   await page.selectFeed(event({ id: 'activities' }));
   assert.equal(page.data.feed, 'activities');
