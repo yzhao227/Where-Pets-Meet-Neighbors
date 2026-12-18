@@ -50,3 +50,31 @@ test('future fair dates keep public-day caveats and exclusive end days are not d
   assert.match(past.eventPet, /已结束/);
   assert.match(past.eventPrice, /当时/);
 });
+
+test('ticket covers keep scope, historical labels and stale-price guards', () => {
+  const free = presentation(find('event-yuyuan-christmas-pet-market-2026')).ticketCover;
+  assert.equal(free.price, '免费入场券');
+  assert.match(free.note, /消费与体验/);
+  const race = presentation({...find('event-monaco-dog-show-2026'),timeStatus:'ended'}).ticketCover;
+  assert.equal(race.label, '当时票价');
+  assert.equal(race.price, '288元/组');
+  assert.match(race.note, /参赛.*2人1犬/);
+  for (const id of ['event-longhua-pet-cruise-2026','event-miaosheng-museum-2026','event-tabo-rongrong-christmas-2026']) {
+    assert.equal(presentation(find(id)).ticketCover, null, 'unknown or stale amounts must not become current prices');
+  }
+  const changed = find('event-shanghai-turtle-expo-2026');
+  assert.equal(presentation(changed).ticketCover.price, '20—70元');
+  changed.ticketText = '票价待重新公布';
+  assert.equal(presentation(changed).ticketCover, null);
+  assert.equal(presentation({feeType:'free'}).ticketCover,null);
+});
+
+
+test('compact dates omit daily hours and respect exclusive midnight ends', () => {
+  assert.equal(presentation(find('event-tabo-rongrong-christmas-2026')).eventCardDate, '2026.11.27—11.29');
+  assert.equal(presentation(find('event-dogbuddy-qingpu-newcity-2026')).eventCardDate, '2026.11.22');
+  assert.equal(presentation(find('event-petfair-asia-2027')).eventCardDate, '2027.8.18—8.22 · 展期');
+  assert.equal(presentation(find('event-tops-shanghai-2028')).eventCardDate, '2028.4.6—4.9 · 展期');
+  assert.equal(presentation({dateLabel:'12月预告'}).eventCardDate, '12月预告');
+  assert.match(presentation(find('event-tabo-rongrong-christmas-2026')).eventDate, /15:00/);
+});

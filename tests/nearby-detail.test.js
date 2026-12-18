@@ -34,7 +34,7 @@ function records() {
 function setup(items = records(), options = {}) {
   const oldWx = global.wx;
   const oldPage = global.Page;
-  const effects = { now: initialTime, toasts: [], copied: [], modals: [], opened: [], apiCalls: [], navigation: [], mapNavigation: [], addressNavigation: [], previews: [], reference: null, cancelled: 0, locationRequests: 0 };
+  const effects = { now: initialTime, toasts: [], copied: [], modals: [], opened: [], apiCalls: [], navigation: [], selectedFeeds: [], mapNavigation: [], addressNavigation: [], previews: [], reference: null, cancelled: 0, locationRequests: 0 };
   const catalogue = { records: items, checkedAt: '2026-09-29', region: '仅测试范围' };
   const config = { mode: 'demo', cloudEnv: '', ...options.config };
   global.wx = {
@@ -43,7 +43,7 @@ function setup(items = records(), options = {}) {
     showToast(options) { effects.toasts.push(options.title); },
     showModal(options) { effects.modals.push(options); options.success({ confirm: true }); },
     setClipboardData(options) { effects.copied.push(options.data); options.success({}); },
-    switchTab(options) { effects.navigation.push(options.url); },
+    switchTab(options) { effects.navigation.push(options.url); if (options.success) options.success(); },
     previewImage(options) { effects.previews.push(options); },
     getLocation() { effects.locationRequests += 1; throw new Error('Details must not request viewer GPS'); },
     chooseLocation() { effects.locationRequests += 1; throw new Error('Details must not request a viewer origin'); },
@@ -86,7 +86,7 @@ function setup(items = records(), options = {}) {
       if (request === '../../nearby/presentation') return require('../miniprogram/pages/nearby/presentation');
       throw new Error('Unexpected dependency: ' + request);
     },
-    Date: Clock, wx: global.wx
+    Date: Clock, wx: global.wx, getCurrentPages: () => [{ data: { feed: options.homeFeed || "discover" }, selectFeed: e => effects.selectedFeeds.push(e.currentTarget.dataset.id) }]
   }, { filename: path.join(directory, 'index.js') });
   const page = Object.assign({}, definition, {
     data: structuredClone(definition.data), writesAfterUnload: 0,
@@ -335,6 +335,7 @@ test('missing and withdrawn records expose a nearby fallback and never share an 
     assert.equal(f.page.onShareAppMessage().path, '/pages/nearby/index');
     f.page.backToNearby();
     assert.deepEqual(f.effects.navigation, ['/pages/community/index']);
+    assert.deepEqual(f.effects.selectedFeeds, ['activities']);
     f.page.onLoad({ id: 'fixture-show' });
     assert.equal(f.page.onShareAppMessage().path, '/pages/local-detail/index?id=fixture-show');
     f.catalogue.records.splice(1, 1);
@@ -693,7 +694,7 @@ test('one disclosure contains the full detail sections while essential facts, ph
     assert.ok(sections.length, name + ' remains available');
     assert.ok(sections.every(folded), name + ' is controlled by the common disclosure');
   }
-  for (const name of ['scene-photo', 'photo-zoom', 'policy-short', 'state-banner', 'recheck-note', 'quick-time', 'quick-fee', 'address-card', 'navigation-hint', 'place-tools', 'related-guides', 'participation-card']) {
+  for (const name of ['scene-photo', 'status-chip', 'policy-chip', 'state-banner', 'quick-time', 'quick-fee', 'address-card', 'navigation-hint', 'place-tools', 'related-guides', 'quick-participation']) {
     const sections = byClass(name);
     assert.ok(sections.length, name + ' remains available');
     assert.ok(sections.every(node => !folded(node)), name + ' does not require expanding full details');
@@ -1093,7 +1094,7 @@ test('a cancelled event links to its actual public announcement without calling 
   } finally { f.restore(); }
 });
 
-test('the participation header opens the current safe original or explains unsupported links without copying, and ignores inactive-page actions', async () => {
+test('the participation link opens the current safe original or explains unsupported links without copying, and ignores inactive-page actions', async () => {
   const items = records();
   const event = items[1];
   const f = setup(items);
@@ -1142,4 +1143,10 @@ test('the participation header opens the current safe original or explains unsup
     assert.equal(f.page.writesAfterUnload, 0);
     assert.deepEqual(f.effects.copied, []);
   } finally { f.restore(); }
+});
+
+ test('returning to an already selected activities tab preserves its filters', () => {
+  const f = setup(records(), {homeFeed:'activities'});
+  try { f.page.backToNearby(); assert.deepEqual(f.effects.selectedFeeds, []); }
+  finally { f.restore(); }
 });

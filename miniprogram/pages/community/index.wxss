@@ -175,6 +175,14 @@ button.sheet-done{display:flex;align-items:center;justify-content:center;width:1
 .cal-external-card .cal-local-card-title{font-size:33rpx;font-weight:650;line-height:1.5;letter-spacing:0;color:#28322D;}
 .cal-event-visual{position:relative;flex:0 0 160rpx;width:160rpx;height:180rpx;border-radius:12rpx;overflow:hidden;background:#F1F2EE;}
 .cal-event-photo{display:block;width:100%;height:100%;}
+.cal-event-cover{box-sizing:border-box;padding:12rpx;display:flex;flex-direction:column;justify-content:center;background:#EDF0E7;border:1rpx solid #DCE2D4;color:#374B3C;}
+.cal-event-cover-label{flex-shrink:0;font-size:20rpx;line-height:24rpx;color:#56664E;}
+.cal-event-cover-title{margin-top:6rpx;font-size:24rpx;font-weight:600;line-height:32rpx;}
+.cal-event-cover-note{margin-top:auto;font-size:20rpx;line-height:28rpx;color:#56664E;}
+.cal-event-cover-title,.cal-event-cover-note{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;word-break:break-all;flex-shrink:0;}
+
+.cal-event-ticket{background:#F5EDE1;border-color:#E8D9C2;color:#78512F;}
+.cal-event-ticket .cal-event-cover-title{font-size:28rpx;line-height:34rpx;}
 .cal-event-photo-label{position:absolute;left:8rpx;bottom:8rpx;font-size:18rpx;line-height:1.4;padding:3rpx 7rpx;border-radius:4rpx;color:#FFFFFF;background:rgba(35,43,37,.65);}
 .cal-event-card-bottom{display:flex;align-items:center;justify-content:space-between;gap:18rpx;border-top:1rpx solid #EEEFEA;margin-top:19rpx;padding-top:17rpx;}
 .cal-external-ticket{font-size:24rpx;font-weight:550;color:#9B553D;line-height:1.6;min-width:0;}
@@ -267,3 +275,35 @@ button.sheet-done{display:flex;align-items:center;justify-content:center;width:1
 
 /* Page-level sheets must cover the persistent custom action bar. */
 .community-filter-layer,.cal-nearby-filter-layer{z-index:200}
+
+/* Warm, light activity cards. Photo > reviewed price > category. */
+.cal-external-card,.cal-announcement-card{background:#FFFFFF;border-color:#F0E5E3;}
+.cal-event-card-main{gap:20rpx;}
+.cal-event-place-name{color:#866267;font-weight:550;}
+.cal-event-place-arrow{color:#B7A3A5;}
+.cal-event-district,.cal-event-date{color:#81797B;}
+.cal-external-card .cal-local-card-title{color:#393236;font-size:31rpx;}
+.cal-external-status{color:#A65763;}
+.cal-external-status::before{background:#D77F8C;}
+.cal-external-status.cal-ended{color:#8B8385;}
+.cal-external-status.cal-ended::before{background:#B5ACAE;}
+.cal-event-visual{flex-basis:176rpx;width:176rpx;height:176rpx;border-radius:18rpx;background:#FFF5F3;}
+.cal-event-cover{padding:16rpx 12rpx;align-items:center;justify-content:center;border:0;background:#FFF0EE;color:#95555E;text-align:center;}
+.cal-event-cover-title{margin:0;font-size:26rpx;line-height:1.5;font-weight:650;word-break:normal;overflow-wrap:break-word;-webkit-line-clamp:3;}
+.cal-event-cover-copy{display:flex;flex-direction:column;align-items:center;gap:9rpx;width:100%;}
+.cal-event-cover-line{display:block;font-size:25rpx;line-height:1.45;font-weight:600;word-break:normal;overflow-wrap:break-word;}
+.cal-event-cover-secondary{font-size:22rpx;font-weight:400;color:#A57177;}
+.cal-event-ticket{background:#FFF2EB;color:#AA5C46;border:0;}
+.cal-event-ticket .cal-event-cover-title{font-size:26rpx;line-height:1.5;}
+
+/* Keep full details in the destination; the list is a compact overview. */
+.cal-event-place-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.cal-event-place{gap:9rpx;margin-bottom:12rpx;}
+.cal-external-card .cal-local-card-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:30rpx;line-height:1.5;}
+.cal-event-date-row{margin-top:18rpx;padding-top:14rpx;border-top:1rpx solid #F5ECEC;}
+.cal-event-date{font-size:23rpx;line-height:1.5;}
+
+.cal-event-photo-context{position:absolute;left:8rpx;bottom:8rpx;padding:3rpx 8rpx;border-radius:6rpx;background:rgba(50,38,43,.68);color:#FFF;font-size:18rpx;line-height:1.4;}
+
+.cal-external-card .cal-event-card-info{min-height:176rpx;display:flex;flex-direction:column;}
+.cal-external-card .cal-local-card-title{margin-top:auto;margin-bottom:auto;}

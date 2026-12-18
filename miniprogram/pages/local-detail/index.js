@@ -350,7 +350,11 @@ s.register({
     return s.action(this, () => links.open(this.data.item && this.data.item.pointSourceUrl, '地图位置来源'));
   },
   backToNearby() {
-    wx.switchTab({ url: '/pages/community/index', fail: () => { if (!this._closed) s.toast('暂时无法返回，请使用左上角返回'); } });
+    wx.switchTab({ url: '/pages/community/index', success: () => {
+      const pages = getCurrentPages();
+      const home = pages[pages.length - 1];
+      if (home && typeof home.selectFeed === 'function' && home.data.feed !== 'activities') home.selectFeed({ currentTarget: { dataset: { id: 'activities' } } });
+    }, fail: () => { if (!this._closed) s.toast('暂时无法返回，请使用左上角返回'); } });
   },
   onShareAppMessage() {
     if (this.data.guide) return s.shareCard('有宠有邻｜' + this.data.guide.title, '/pages/local-detail/index?guideId=' + encodeURIComponent(this.data.guide.id));

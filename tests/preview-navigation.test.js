@@ -262,3 +262,15 @@ test('fresh market subpackage routes return to the market tab without touching s
     assert.equal(f.elements['native-back'].hidden,true);assert.deepEqual(f.effects.storageCalls,[]);
   }
 });
+
+test('reloaded activity detail uses its activities return action; stacked back preserves the previous page', async () => {
+  const f = runtime(); let returns=0;
+  f.definitions['pages/local-detail/index'].backToNearby = () => { returns++; return f.wx.switchTab({url:'/pages/community/index'}); };
+  await f.api.navigate('/pages/local-detail/index?id=fixture-show');
+  await f.elements['native-back'].onclick();
+  assert.equal(returns,1); assert.equal(f.api.current.route,'pages/community/index');
+  await f.api.navigate('/pages/local-detail/index?id=fixture-show');
+  await f.elements['native-back'].onclick();
+  assert.equal(returns,1); assert.equal(f.api.current.route,'pages/community/index');
+  assert.deepEqual(f.effects.storageCalls,[]);
+});

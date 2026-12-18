@@ -91,6 +91,21 @@ const EVENT_PREVIEWS = {
     listDate: '2026.12.24—27 · 时段待公布'
   }
 };
+// Date-only list range; keep opening hours and admission details in eventDate.
+function eventCardDate(record) {
+  if (!record.startsAt || !record.endsAt) return record.dateLabel || '日期待公布';
+  const start = Date.parse(record.startsAt), end = Date.parse(record.endsAt);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return record.dateLabel || '日期待公布';
+  const a = new Date(start + 8 * 3600000);
+  // Midnight ends are exclusive in catalogue ranges.
+  const rawEnd = new Date(end + 8 * 3600000);
+  const b = new Date(end + 8 * 3600000 - (rawEnd.getUTCHours() === 0 && rawEnd.getUTCMinutes() === 0 && end > start ? 1 : 0));
+  const date = d => (d.getUTCMonth() + 1) + '.' + d.getUTCDate();
+  const first = a.getUTCFullYear() + '.' + date(a);
+  const sameDay = a.toISOString().slice(0,10) === b.toISOString().slice(0,10);
+  const last = (a.getUTCFullYear() === b.getUTCFullYear() ? '' : b.getUTCFullYear() + '.') + date(b);
+  return (/改期/.test(record.dateLabel || '') ? '改期至 ' : '') + first + (sameDay ? '' : '—' + last) + (/公众开放日待公布/.test(record.dateLabel || '') ? ' · 展期' : '');
+}
 function eventPreview(record) {
   const reviewed = EVENT_PREVIEWS[record.id];
   const policy = record.petPolicy || {};
@@ -115,6 +130,65 @@ function eventPreview(record) {
   };
 }
 
+// Reviewed price cards are invalidated when the underlying ticket terms change.
+const TICKET_COVERS = {
+  "event-weijing-spartan-2026": [
+    2651479751,
+    "300积分",
+    "需积分预约"
+  ],
+  "event-dingfeng-pets-2026": [
+    1440632992,
+    "活动免费",
+    "需公众号报名"
+  ],
+  "event-shenlong-pet-adventure-2026": [
+    3560682242,
+    "198元/宠",
+    "含3人·项目另询"
+  ],
+  "event-monaco-dog-show-2026": [
+    3574571849,
+    "288元/组",
+    "参赛·2人1犬"
+  ],
+  "event-changtan-langhua-market-2026": [
+    1307547586,
+    "市集免费",
+    "其他活动另询"
+  ],
+  "event-shanghai-turtle-expo-2026": [
+    1149134879,
+    "20—70元",
+    "分日/票种·转载参考"
+  ],
+  "event-british-library-cats-2026": [
+    1550713271,
+    "60元起",
+    "以所选票种为准"
+  ],
+  "event-shanghai-pet-fashion-week-2026": [
+    1745781664,
+    "观秀免费",
+    "限量预约·体验另询"
+  ],
+  "event-century-park-pet-charity-2026": [
+    3927739038,
+    "公益活动免费",
+    "入园与其他项目另询"
+  ],
+  "event-yuyuan-christmas-pet-market-2026": [
+    593410813,
+    "免费入场券",
+    "消费与体验另付费"
+  ]
+};
+function ticketCover(record) {
+  const copy = TICKET_COVERS[record.id];
+  return copy && copy[0] === fingerprint(record.ticketText || '')
+    ? { label: record.timeStatus === 'ended' ? '当时票价' : '票价信息', price: copy[1], note: copy[2] } : null;
+}
+
 function presentation(record) {
   const revision = COPY_REVISIONS[record.id] || [];
   const petUnchanged = revision[0] === fingerprint(JSON.stringify(record.petPolicy || null));
@@ -134,6 +208,9 @@ function presentation(record) {
     : (record.playTags || []).includes('walk') ? 'park' : 'city';
   return {
     ...eventPreview(record),
+    ticketCover: ticketCover(record),
+    eventCardDate: eventCardDate(record),
+    eventCoverLines: (record.categoryLabel || "活动介绍").split(/\s*[·・]\s*/).filter(Boolean),
     sceneKind, stampMonth, stampDay, stampYear,
     ticketTheme: /航班|游船/.test(record.title || '') ? 'cruise' : (record.petPlayTags || []).includes('agility') ? 'sport' : 'party',
     locationLabel: [record.district, record.area].filter(Boolean).join(' · '),

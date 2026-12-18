@@ -1,7 +1,7 @@
-<view class="page local-detail-page">
+<view class="page local-detail-page {{item && !item.isPlace ? 'sunny-event' : ''}}">
   <view wx:if="{{loading}}" class="loading">正在查看出行信息…</view>
   <view wx:elif="{{error}}" class="error-box">
-    <view>{{error}}</view><view class="error-actions"><button class="btn btn-secondary" bindtap="backToNearby" aria-label="回到宠物出行">回到宠物出行</button><button class="btn btn-ghost" bindtap="loadPlaceState" aria-label="重新加载详情">重新查看</button></view>
+    <view>{{error}}</view><view class="error-actions"><button class="btn btn-secondary" bindtap="backToNearby" aria-label="回到活动">回到活动</button><button class="btn btn-ghost" bindtap="loadPlaceState" aria-label="重新加载详情">重新查看</button></view>
   </view>
   <block wx:elif="{{guide}}">
     <view class="guide-heading">
@@ -43,7 +43,7 @@
         <view wx:for="{{guide.sources}}" wx:for-item="source" wx:key="url" class="reference-item"><view class="reference-title">{{source.title}}</view><view class="reference-meta">{{source.publisher}} · 资料查阅 {{source.checkedAt}}</view><button class="text-action" data-index="{{index}}" bindtap="openGuideSource" wx:if="{{source.canOpen}}" disabled="{{busy}}">打开来源 ↗</button></view>
       </view>
     </view>
-    <view class="guide-footer"><button class="btn btn-secondary" bindtap="backToNearby">回到出行</button><button wx:if="{{!personalMode}}" class="btn btn-primary" open-type="share">分享路线</button></view>
+    <view class="guide-footer"><button class="btn btn-secondary" bindtap="backToNearby">回到活动</button><button wx:if="{{!personalMode}}" class="btn btn-primary" open-type="share">分享路线</button></view>
   </block>
   <block wx:elif="{{item}}">
     <view class="detail-overview {{item.isPlace ? 'place-overview' : 'event-overview'}}">
@@ -53,7 +53,6 @@
           <view wx:if="{{photo.url}}" class="gallery-slide">
             <image class="scene-photo" src="{{photo.url}}" mode="{{photo.kind === 'poster' ? 'aspectFit' : 'aspectFill'}}" data-index="{{photo.index}}" bindtap="previewPhoto" binderror="photoFailed" aria-label="{{photo.caption || item.title + (photo.kind === 'poster' ? '原文海报' : '实景照片')}}"/>
             <view wx:if="{{photo.caption}}" class="photo-caption">{{photo.caption}}</view>
-            <button class="photo-zoom" data-index="{{photo.index}}" bindtap="previewPhoto" aria-label="{{'查看第' + (photo.index + 1) + '张大图'}}"><view class="zoom-symbol"/>查看大图</button>
           </view>
         </block>
       </scroll-view>
@@ -70,31 +69,21 @@
       <view wx:if="{{item.galleryCount}}" class="place-eyebrow">{{item.categoryText}}<text wx:if="{{item.areaLabel}}"> · {{item.areaLabel}}</text></view>
       <view class="title-row"><view class="local-title">{{item.title}}</view></view>
       <view class="heading-tags"><text class="policy-chip policy-{{item.policyStatus}}">{{item.visitWithoutPet ? '不带宠参观' : item.policyLabel}}</text><text wx:if="{{item.statusText}}" class="status-chip status-{{item.timeStatus}}">{{item.statusText}}</text></view>
-      <view class="policy-brief"><view class="brief-mark"/><view class="policy-short">{{item.policyShort || item.policyText}}</view></view>
-      <view wx:if="{{item.stateNotice}}" class="state-banner state-{{item.timeStatus}}"><text class="notice-mark">!</text><text>{{item.stateNotice}}</text></view>
-      <view wx:if="{{item.notice}}" class="recheck-note">{{item.notice}}</view>
       <view wx:if="{{item.showQuickTime || item.showQuickPrice}}" class="quick-cards">
         <view wx:if="{{item.showQuickTime}}" class="quick-card quick-time"><view class="quick-label"><view class="clock-symbol"/>{{item.isPlace ? '开放安排' : '活动时间'}}</view><view class="quick-value">{{item.quickTime || item.timeLabel}}</view></view>
-        <view wx:if="{{item.showQuickPrice}}" class="quick-card quick-fee"><view class="quick-label"><view class="fee-symbol">¥</view>{{item.feeType === 'unknown' ? '参与方式' : '费用'}}</view><view class="quick-value">{{item.quickPrice || item.priceLabel}}</view></view>
+        <view wx:if="{{item.isPlace && item.showQuickPrice}}" class="quick-card quick-fee"><view class="quick-label"><view class="fee-symbol">¥</view>{{item.feeType === 'unknown' ? '参与方式' : '费用'}}</view><view class="quick-value">{{item.quickPrice || item.priceLabel}}</view></view>
+        <view wx:if="{{!item.isPlace}}" class="quick-card quick-participation">
+          <view class="quick-label">怎么参加</view>
+          <button wx:if="{{item.participation.sourceUrl}}" class="participation-source-button" bindtap="openParticipationSource" disabled="{{busy}}" aria-label="{{'查看活动原文：' + item.participation.sourceName}}"><text>查看原文</text><text aria-hidden="true">↗</text></button>
+          <view wx:else class="quick-value">链接待公布</view>
+        </view>
       </view>
     </view>
-    </view>
-
-    <view wx:if="{{item.participation}}" class="participation-card participation-{{item.participation.state}}">
-      <view class="participation-heading"><view class="participation-heading-main"><view class="section-title">怎么参加</view><button wx:if="{{item.participation.sourceUrl}}" class="participation-source-button" bindtap="openParticipationSource" disabled="{{busy}}" aria-label="{{'查看活动原文：' + item.participation.sourceName}}"><view class="participation-source-chip"><text>查看原文</text><text aria-hidden="true">↗</text></view></button></view><text class="participation-badge">{{item.participation.label}}</text></view>
-      <view class="participation-title">{{item.participation.title}}</view>
-      <view wx:if="{{item.participation.steps.length}}" class="participation-steps">
-        <view wx:for="{{item.participation.steps}}" wx:for-item="step" wx:key="title" class="participation-step"><view class="participation-number">{{index + 1}}</view><view class="participation-step-copy"><view class="participation-step-title">{{step.title}}</view><view class="participation-step-text">{{step.text}}</view></view></view>
-      </view>
-      <view wx:if="{{item.participation.fee || item.participation.contact}}" class="participation-facts">
-        <view wx:if="{{item.participation.fee}}" class="participation-fact"><text>参与费用</text><view>{{item.participation.fee}}</view></view>
-        <view wx:if="{{item.participation.contact}}" class="participation-fact participation-contact"><text>{{item.participation.contactLabel}}</text><text selectable="true">{{item.participation.contact}}</text></view>
-      </view>
-      <view wx:if="{{item.participation.note}}" class="participation-caveat"><view class="participation-caveat-mark"/><view>{{item.participation.note}}</view></view>
     </view>
 
     <view class="address-card">
-      <view class="address-main"><view class="pin-symbol"/><view class="address-content"><view class="address-heading">{{item.isPlace ? '地点与路线' : '活动场地'}}</view><text class="address-text" selectable="true">{{item.address || '地址尚未确认，请先查看官方资料。'}}</text></view><button class="address-copy" bindtap="copyAddress" disabled="{{busy || !item.address}}" aria-label="{{'复制地址：' + item.title}}"><view class="copy-symbol"/><text>复制地址</text></button></view>
+      <view wx:if="{{!item.isPlace}}" class="address-heading">活动场地</view>
+      <view class="address-main"><view class="pin-symbol"/><view class="address-content"><view wx:if="{{item.isPlace}}" class="address-heading">地点与路线</view><text class="address-text" selectable="true">{{item.address || '地址尚未确认，请先查看官方资料。'}}</text></view><button class="address-copy" bindtap="copyAddress" disabled="{{busy || !item.address}}" aria-label="{{'复制地址：' + item.title}}"><view class="copy-symbol"/><text>复制地址</text></button></view>
       <view wx:if="{{item.navigationHint}}" class="navigation-hint">{{item.navigationHint}}</view>
     </view>
 

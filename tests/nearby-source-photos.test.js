@@ -62,8 +62,8 @@ function pageFixture(pageName, records = catalogue.records) {
   };
 }
 
-test('all 19 original-article photos belong to a listed source and change only the photo field', () => {
-  assert.equal(reviewed.length, 19);
+test('all reviewed original-article photos belong to a listed source and change only the photo field', () => {
+  assert.equal(reviewed.length, 39);
   for (const original of oldRecords) {
     const updated = withSourcePhoto(original);
     assert.deepEqual(clone(withoutPhoto(updated)), withoutPhoto(original), original.id);
@@ -74,12 +74,12 @@ test('all 19 original-article photos belong to a listed source and change only t
     assert.ok(updated.photo.credit && updated.photo.caption && updated.photo.license, original.id);
     assert.ok(['photo', 'poster'].includes(updated.photo.kind), original.id);
   }
-  assert.deepEqual(reviewed.filter(record => withSourcePhoto(record).photo.kind === 'poster').map(record => record.id).sort(), [
-    'event-baijia-pet-market-2026', 'event-weijing-spartan-2026', 'notice-pfa-boutique-2027'
-  ]);
+  for (const id of ['event-baijia-pet-market-2026','event-weijing-spartan-2026','notice-pfa-boutique-2027','event-tops-shanghai-2028','event-british-library-cats-2026']) {
+    assert.equal(withSourcePhoto(oldRecords.find(record => record.id === id)).photo.kind, 'poster');
+  }
 });
 
-test('changed or absent sources and the six records without suitable source photos retain their existing data', () => {
+test('changed or absent sources and records without suitable source photos retain their existing data', () => {
   for (const original of reviewed) {
     for (const sources of [undefined, [], [{ url: 'https://example.invalid/unreviewed-source' }]]) {
       const changed = { ...clone(original), sources, photo: { url: 'https://example.invalid/existing.jpg', caption: '已有配图' } };
@@ -89,7 +89,7 @@ test('changed or absent sources and the six records without suitable source phot
   }
   const untouchedIds = [
     'place-pujiang-pet-zones', 'place-hanxiang-water-garden', 'place-menghuayuan',
-    'event-cpark-lifestyle-2026', 'event-longhua-pet-cruise-2026', 'event-changtan-langhua-market-2026'
+    'event-ace-pet-zone-2026', 'notice-kunxiu-cat-island-trial-2026'
   ];
   for (const id of untouchedIds) {
     const original = oldRecords.find(record => record.id === id);
@@ -202,11 +202,14 @@ test('photo and poster cards, announcements and detail galleries retain their co
     const cardMarkup = cardsMarkup.split('class="local-card ' + className)[1]?.split('class="local-card ')[0];
     assert.ok(cardMarkup, className);
     assert.match(cardMarkup, /mode="\{\{item\.photoMode\}\}"[^>]+binderror="photoFailed"/, className);
-    assert.match(cardMarkup, /class="event-photo-label">\{\{item\.photoLabel\}\}/, className);
-    if (className === 'announcement-card') assert.match(cardMarkup, /wx:else class="date-stamp/, className);
+    assert.doesNotMatch(cardMarkup, /event-photo-label|event-cover-label|event-cover-note|点开了解详情/);
+    assert.match(cardMarkup, /wx:if="\{\{item\.photoUrl\}\}" class="event-visual"/);
+    assert.ok(cardMarkup.indexOf("item.photoUrl") < cardMarkup.indexOf("item.ticketCover"));
+    assert.match(cardMarkup, /item\.eventCoverLines/);
+    if (className === 'announcement-card') assert.match(cardMarkup, /wx:else class="event-visual event-cover"/, className);
     else {
       assert.match(cardMarkup, /wx:if="\{\{item\.photoUrl\}\}" class="event-visual"/);
-      assert.doesNotMatch(cardMarkup, /ticket-art|date-stamp/, 'missing event photos leave readable text, not a fabricated scene');
+      assert.doesNotMatch(cardMarkup, /ticket-art|date-stamp/, 'missing event photos show factual text, not a fabricated scene');
     }
   }
   const detailMarkup = fs.readFileSync(path.resolve(__dirname, '../miniprogram/pages/local-detail/index.wxml'), 'utf8');

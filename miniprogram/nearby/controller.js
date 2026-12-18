@@ -27,6 +27,7 @@ function cards(records, page) {
     petText: record.petPolicy && record.petPolicy.text || '带宠规则待确认',
     petStatus: record.petPolicy && record.petPolicy.status || 'unknown',
     playLabels: playTagsFor(record), previewPlayLabels: playTagsFor(record).slice(0, 2), distance: location.distanceFor(record.point),
+    photoBadge: /往届|第28届/.test(record.photo && record.photo.caption || '') ? '往届回顾' : '',
     photoLabel: record.photo && record.photo.kind === 'poster' ? '原文海报' : record.photo && record.photo.kind === 'photo' ? '原文实拍' : '场馆实景',
     photoMode: record.photo && record.photo.kind === 'poster' ? 'aspectFit' : 'aspectFill',
     photoUrl: page._failedPhotos[record.id] === (record.photo && record.photo.url) ? '' : isLocalScenePhoto(record.photo && record.photo.url) ? record.photo.url : s.httpsUrl(record.photo && record.photo.url)
@@ -559,6 +560,12 @@ module.exports = {
     this.updateDistricts();
     this.updateAreas();
     this.updateCatalogue();
+  },
+  previewEventPhoto(event) {
+    if (this._closed || this._hidden) return;
+    const id = event && event.currentTarget && event.currentTarget.dataset.id;
+    const item = (this.data.externalItems || []).concat(this.data.announcements || []).find(record => record.id === id);
+    if (item && item.photoUrl && typeof wx.previewImage === 'function') wx.previewImage({ urls: [item.photoUrl], current: item.photoUrl });
   },
   openLocal(e) {
     const id = e.currentTarget.dataset.id;

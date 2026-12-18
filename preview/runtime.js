@@ -59,19 +59,30 @@
   }
   function previewImage(options){
     const images=options.urls||[];if(!images.length)return;
-    let index=Math.max(0,images.indexOf(options.current));const focused=document.activeElement;overlay.hidden=false;
-    const close=()=>{overlay.hidden=true;overlay.replaceChildren();if(focused&&focused.isConnected)focused.focus();};
+    let index=Math.max(0,images.indexOf(options.current));const focused=document.activeElement;overlay.hidden=false;overlay.classList.add('photo-overlay');
+    const close=()=>{overlay.hidden=true;overlay.classList.remove('photo-overlay');overlay.replaceChildren();if(focused&&focused.isConnected)focused.focus();};
     const move=step=>{const next=index+step;if(next>=0&&next<images.length){index=next;draw();}};
     const draw=()=>{
       overlay.replaceChildren();const wrap=document.createElement('div');wrap.className='image-viewer';wrap.setAttribute('role','dialog');wrap.setAttribute('aria-label','图片预览');wrap.tabIndex=-1;
+      const stage=document.createElement('div');stage.className='viewer-stage';
+      const canvas=document.createElement('div');canvas.className='viewer-canvas';
       const img=document.createElement('img');img.src=images[index];img.alt='图片 '+(index+1)+' / '+images.length;img.draggable=false;
+      let zoom=1;
+      const scale=document.createElement('button');scale.className='viewer-scale';scale.setAttribute('aria-label','恢复完整图片');scale.onclick=()=>resize(1);
+      const resize=value=>{const old=zoom;zoom=Math.max(1,Math.min(4,value));const ratio=img.naturalWidth&&img.naturalHeight?img.naturalWidth/img.naturalHeight:1;const fit=Math.min(stage.clientWidth-24,(stage.clientHeight-24)*ratio);img.style.width=(fit*zoom)+'px';scale.textContent=zoom===1?'完整图片':Math.round(zoom*100)+'%';if(zoom===1){stage.scrollLeft=0;stage.scrollTop=0;}else if(old===1){stage.scrollLeft=Math.max(0,(img.offsetWidth-stage.clientWidth)/2);stage.scrollTop=Math.max(0,(img.offsetHeight-stage.clientHeight)/2);}};
+      img.onload=()=>resize(zoom);
       const dismiss=document.createElement('button');dismiss.className='viewer-close';dismiss.textContent='×';dismiss.setAttribute('aria-label','关闭图片');dismiss.onclick=close;
       const count=document.createElement('span');count.className='viewer-counter';count.textContent=(index+1)+' / '+images.length;
       const previous=document.createElement('button');previous.className='viewer-previous';previous.textContent='‹';previous.setAttribute('aria-label','上一张图片');previous.disabled=index===0;previous.onclick=()=>move(-1);
       const next=document.createElement('button');next.className='viewer-next';next.textContent='›';next.setAttribute('aria-label','下一张图片');next.disabled=index===images.length-1;next.onclick=()=>move(1);
-      let start=null;img.onpointerdown=e=>{start={x:e.clientX,y:e.clientY};};img.onpointerup=e=>{if(start&&Math.abs(e.clientX-start.x)>45&&Math.abs(e.clientX-start.x)>Math.abs(e.clientY-start.y))move(e.clientX<start.x?1:-1);start=null;};
-      wrap.onkeydown=e=>{if(e.key==='Escape')close();else if(e.key==='ArrowRight')move(1);else if(e.key==='ArrowLeft')move(-1);};
-      wrap.append(img,dismiss);if(images.length>1)wrap.append(previous,count,next);overlay.append(wrap);wrap.focus();
+      const zoomIn=document.createElement('button');zoomIn.className='viewer-zoom-in';zoomIn.textContent='+';zoomIn.setAttribute('aria-label','放大图片');zoomIn.onclick=()=>resize(zoom+.5);
+      const zoomOut=document.createElement('button');zoomOut.className='viewer-zoom-out';zoomOut.textContent='−';zoomOut.setAttribute('aria-label','缩小图片');zoomOut.onclick=()=>resize(zoom-.5);
+      let start=null;img.onpointerdown=e=>{start={x:e.clientX,y:e.clientY,left:stage.scrollLeft,top:stage.scrollTop};if(e.pointerType==='mouse'){img.setPointerCapture(e.pointerId);e.preventDefault();}};
+      img.onpointermove=e=>{if(start&&e.pointerType==='mouse'&&zoom>1){stage.scrollLeft=start.left+start.x-e.clientX;stage.scrollTop=start.top+start.y-e.clientY;}};
+      img.onpointerup=e=>{if(start&&zoom===1&&Math.abs(e.clientX-start.x)>45&&Math.abs(e.clientX-start.x)>Math.abs(e.clientY-start.y))move(e.clientX<start.x?1:-1);start=null;};img.onpointercancel=()=>{start=null;};
+      img.ondblclick=()=>resize(zoom>1?1:2);
+      wrap.onkeydown=e=>{if(e.key==='Escape')close();else if(e.key==='ArrowRight')move(1);else if(e.key==='ArrowLeft')move(-1);else if(e.key==='+'||e.key==='=')resize(zoom+.5);else if(e.key==='-')resize(zoom-.5);else if(e.key==='0')resize(1);};
+      const toolbar=document.createElement('div');toolbar.className='viewer-toolbar';toolbar.append(zoomOut,scale,zoomIn);canvas.append(img);stage.append(canvas);wrap.append(stage,dismiss,toolbar);if(images.length>1)wrap.append(previous,count,next);overlay.append(wrap);resize(zoom);wrap.focus();
     };draw();
   }
   async function compressImage(file){
@@ -196,6 +207,7 @@
   function nativeBack(){
     // Returning from a same-tab map/article can reload a detail directly. Keep
     // its exit available without persisting or reconstructing the old stack.
+    if (stack.length < 2 && current && current.route === 'pages/local-detail/index' && typeof current.backToNearby === 'function') return current.backToNearby();
     const market=/^market\/pages\//.test(current&&current.route||'');
     return window.wx.navigateBack({fail:()=>window.wx.switchTab({url:market?'/pages/market/index':'/pages/community/index'})});
   }
