@@ -2,6 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {ACCOUNTS,EPOCH,createDemoFixture}=require('./helpers/acceptance-accounts');
 const {CONSENT_VERSION}=require('../miniprogram/services/adoption-engine');
+const {VERSION:CARE_CONSENT_VERSION}=require('../miniprogram/services/care-terms');
 const O='qa-owner',A='qa-adopter',C='qa-carer',V='qa-viewer',R='qa-reviewer-a',R2='qa-reviewer-b',U='qa-unverified';
 const DAY=86400000;
 const details={sourceKind:'owner',sourceEvidence:'合成测试连续养宠记录，不是真实送养',behavior:'测试猫咪亲人，健康与行为均为测试资料',vaccination:'unknown',deworming:'unknown',neutering:'unknown',adultConfirmed:true,authorityConfirmed:true};
@@ -49,18 +50,18 @@ test('QA-A11/A14 seven isolated roles complete adoption checkpoints without earl
 
 test('QA-A16/A17 approved carer completes two agreed visits and both parties close the task',async t=>{
  const f=await createDemoFixture();const {application,review}=require('./helpers/carer-fixture'),{plan,exit}=require('./helpers/care-safety-fixture');
- const fields={kind:'care',title:'QA猫咪两次上门喂养',city:'测试城市',district:'测试片区',description:'仅用于隔离测试，不是真实任务',petType:'cat',health:'仅测试猫咪健康与喂养安排',serviceType:'feed',serviceDate:'2026-12-17',timeSlot:'中午及下午',duration:'每次30分钟',priceCents:5000,requestId:'qa-care-task'};
+ const fields={kind:'care',accepted:true,consentVersion:CARE_CONSENT_VERSION,title:'QA猫咪两次上门喂养',city:'测试城市',district:'测试片区',description:'仅用于隔离测试，不是真实任务',petType:'cat',health:'仅测试猫咪健康与喂养安排',serviceType:'feed',serviceDate:'2026-12-17',timeSlot:'中午及下午',duration:'每次30分钟',priceCents:5000,requestId:'qa-care-task'};
  const id=(await f.call(O,'createMarketListing',fields)).item.id;
  await f.call(R,'reviewMarketListing',{id,decision:'approved',confirmed:true});
- await assert.rejects(f.call(C,'applyMarket',{id,note:'仅用于测试的照护申请说明',accepted:true}),{code:'CARER_REQUIRED'});
+ await assert.rejects(f.call(C,'applyMarket',{id,note:'仅用于测试的照护申请说明',accepted:true,consentVersion:CARE_CONSENT_VERSION}),{code:'CARER_REQUIRED'});
  await f.call(C,'submitMarketCarer',application);
  await f.call(R,'reviewMarketCarer',{id:C,decision:'approved',confirmed:true,checks:review});
  assert.equal((await f.call(C,'getMarketCarer')).carer.identityStatus,'unverified');
  assert.equal((await f.call(V,'getMarketCarer',{id:C})).carer,null);
- await f.call(C,'applyMarket',{id,note:'能按约定时间照顾猫咪',accepted:true});
+ await f.call(C,'applyMarket',{id,note:'能按约定时间照顾猫咪',accepted:true,consentVersion:CARE_CONSENT_VERSION});
  await f.call(O,'selectMarketApplicant',{id,applicantId:C});
  await f.call(O,'prepareCarePlan',{id,plan,version:0,requestId:'qa-care-plan'});
- for(const who of [O,C])await f.call(who,'confirmCarePlan',{id,version:1,accepted:true});
+ for(const who of [O,C])await f.call(who,'confirmCarePlan',{id,version:1,accepted:true,consentVersion:CARE_CONSENT_VERSION});
  for(const visit of [1,2]){
   await f.call(C,'startCareVisit',{id,version:1,visit,accepted:true,requestId:'qa-start-'+visit});
   await f.call(C,'finishCareVisit',{id,version:1,visit,tasks:plan.tasks,exit,requestId:'qa-finish-'+visit});

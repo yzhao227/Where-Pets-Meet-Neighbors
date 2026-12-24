@@ -1,4 +1,5 @@
 'use strict';
+const terms=require('./care-terms');
 const groups=[
  {key:'services',label:'可以提供的服务',multi:true,options:[['feed','上门喂养'],['walk','遛狗陪伴']]},
  {key:'pets',label:'可以照看的宠物',multi:true,options:[['cat','猫咪'],['dog','狗狗'],['other','其他宠物']]},
@@ -9,6 +10,7 @@ function labels(key,values){const group=groups.find(g=>g.key===key);return group
 function summary(p){return [labels('pets',p.pets),labels('services',p.services),'经验：'+labels('experienceYears',p.experienceYears),'常用时间：'+labels('availability',p.availability),p.introduction||''].filter(Boolean).join('；');}
 function photoValid(value){return typeof value==='string'&&value.length<=360000&&/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value);}
 function validate(p,need,text){
+ terms.validate(p,need);
  need(p.accepted===true,'INVALID_INPUT','请确认资料仅供申请审核使用');
  const realName=text(p.realName,'真实姓名',2,40),phone=text(p.phone,'联系电话',11,11);
  need(/^1[3-9]\d{9}$/.test(phone),'INVALID_INPUT','请填写11位手机号码');
@@ -22,7 +24,7 @@ function validate(p,need,text){
 function project(row,privateFields=false){
  if(!row)return null;
  const result={id:row.id,status:row.status,profileVersion:row.profileVersion||1,needsUpdate:row.profileVersion!==3,displayName:row.realName?row.realName.slice(0,1)+'**':'照护申请人',services:row.services||[],pets:row.pets||[],experienceYears:row.experienceYears||'',availability:row.availability||[],introduction:row.introduction||'',experience:row.experience||'',identityStatus:'unverified',phoneStatus:'unverified'};
- if(privateFields)Object.assign(result,{realName:row.realName||'',phone:row.phone||'',petPhoto:row.petPhoto||'',identityPhotos:row.identityPhotos||{},reviewNote:row.reviewNote||'',reviewChecks:row.reviewChecks||null,createdAt:row.createdAt,isDemo:true});
+ if(privateFields)Object.assign(result,{consentReceipt:row.consentReceipt||null,realName:row.realName||'',phone:row.phone||'',petPhoto:row.petPhoto||'',identityPhotos:row.identityPhotos||{},reviewNote:row.reviewNote||'',reviewChecks:row.reviewChecks||null,createdAt:row.createdAt,isDemo:true});
  return result;
 }
 function supports(row,task){return !!row&&row.profileVersion===3&&row.status==='approved'&&(row.services||[]).includes(task.serviceType)&&(row.pets||[]).includes(task.petType);}

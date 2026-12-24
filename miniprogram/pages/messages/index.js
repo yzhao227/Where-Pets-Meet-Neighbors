@@ -67,7 +67,12 @@ function inboxView(data) {
       return { ...item, unreadCount: total, badge: total > 99 ? '99+' : total > 0 ? String(total) : '' };
     }) };
 }
-function safe(page, values) { s.safe(page, { ...values, ...inboxView({ ...page.data, ...values }) }); }
+function syncTabUnread(page) {
+  if(page._closed||page._hidden||typeof page.getTabBar!=='function')return;
+  const bar=page.getTabBar();
+  if(bar&&typeof bar.updateUnread==='function')bar.updateUnread(page.data.inboxUnreadCount);
+}
+function safe(page, values) { s.safe(page, { ...values, ...inboxView({ ...page.data, ...values }) }); syncTabUnread(page); }
 function decorate(item) {
   const actor = item.actor && typeof item.actor === 'object' ? item.actor : null;
   const nickname = actor && typeof actor.nickname === 'string' ? actor.nickname.trim() : '';
@@ -207,6 +212,7 @@ s.register({
     }, { retain });
     const loadId = this._loadId;
     return loading.then(() => {
+      if (!this._closed && !this._hidden && loadId === this._loadId) syncTabUnread(this);
       if (!this._closed && !this._hidden && loadId === this._loadId && canPrimeInbox(this.data)) return this.loadMoreInbox();
     });
   },
@@ -413,7 +419,7 @@ s.register({
       this.cancelPendingReads({ notificationsOnly: true });
       const navigationId = this._loadId;
       safe(this, { items: this.data.items.map(value => value.id === item.id ? { ...value, isRead: true } : value), ...readCounts(result || {}, this.data) });
-      if (item.targetType === 'system' || !['post', 'event', 'user'].includes(item.targetType)) {
+      if (item.targetType === 'system' || !['post', 'event', 'user', 'market'].includes(item.targetType)) {
         wx.showModal({ title: item.title || '系统通知', content: item.text || '暂无更多内容', showCancel: false, confirmText: '知道了' });
         return;
       }
@@ -428,6 +434,10 @@ s.register({
         target = await s.api.call('getEvent', { id });
         if (!target || !target.event) return s.toast('这场活动已不可用');
         url = '/pages/event/index?id=' + encodeURIComponent(id);
+      } else if (item.targetType === 'market') {
+        target = await s.api.call('getMarketListing', { id });
+        if (!target || !target.item) return s.toast('这条领养信息暂不可用');
+        url = '/market/pages/detail/index?id=' + encodeURIComponent(id);
       } else {
         target = await s.api.call('getUserProfile', { userId: id });
         if (!target || !target.user) return s.toast('这个账号暂不可用');

@@ -8,13 +8,13 @@ function fixture(){
  const engine=createMarketEngine({now:()=>Date.parse('2026-12-16T04:00:00Z'),careEnabled:true});
  const store={get:(t,id)=>structuredClone(data[t].get(id)||null),all:(t,f)=>[...data[t].values()].filter(r=>Object.entries(f).every(([k,v])=>r[k]===v)).map(r=>structuredClone(r)),set:(t,id,row)=>data[t].set(id,structuredClone(row)),remove:(t,id)=>data[t].delete(id)};
  const call=(who,action,p={})=>{const backup=structuredClone(data);try{return driveSync(engine.execute(action,p,{userId:who,lifecycleId:'life-'+who,isAdmin:who==='admin',demo:true}),store);}catch(error){for(const key of Object.keys(data))data[key]=backup[key];throw error;}};
- const publish=(overrides={})=>{const {item}=call('owner','createMarketListing',{kind:'care',requestId:'carer-task-test',title:'测试喂猫任务',city:'上海',district:'闵行区',description:'仅供隔离测试的照护任务说明',petType:'cat',health:'仅测试，无真实宠物',serviceType:'feed',serviceDate:'2099-01-01',timeSlot:'下午五点',duration:'一次30分钟',priceCents:6000,...overrides});call('admin','reviewMarketListing',{id:item.id,decision:'approved',confirmed:true});return item.id;};
+ const publish=(overrides={})=>{const {item}=call('owner','createMarketListing',{kind:'care',accepted:true,consentVersion:require('../miniprogram/services/care-terms').VERSION,requestId:'carer-task-test',title:'测试喂猫任务',city:'上海',district:'闵行区',description:'仅供隔离测试的照护任务说明',petType:'cat',health:'仅测试，无真实宠物',serviceType:'feed',serviceDate:'2099-01-01',timeSlot:'下午五点',duration:'一次30分钟',priceCents:6000,...overrides});call('admin','reviewMarketListing',{id:item.id,decision:'approved',confirmed:true});return item.id;};
  return {data,call,publish};
 }
 test('carer registration requires private identity details and structured service choices',()=>{
  const f=fixture();
  for(const payload of [
-  {experience:'只有经验文字的旧版申请不能通过',accepted:true},
+  {experience:'只有经验文字的旧版申请不能通过',accepted:true,consentVersion:application.consentVersion},
   {...application,realName:''},{...application,phone:'123'},
   {...application,identityPhotos:{front:photo}},
   {...application,identityPhotos:{front:'https://example.invalid/id.png',back:photo}},
@@ -37,7 +37,7 @@ test('private identity materials stay with applicant and reviewers; task owner r
  const pending=f.call('admin','listMarketReview',{type:'carers'}).items[0];assert.equal(pending.identityPhotos.front,photo);
  assert.throws(()=>f.call('bob','listMarketReview',{type:'carers'}),{code:'FORBIDDEN'});
  f.call('admin','reviewMarketCarer',{id:'alice',decision:'approved',confirmed:true,checks:review});
- f.call('alice','applyMarket',{id,note:'可以按任务要求上门喂猫',accepted:true});
+ f.call('alice','applyMarket',{consentVersion:require('../miniprogram/services/care-terms').VERSION,id,note:'可以按任务要求上门喂猫',accepted:true});
  const owner=f.call('owner','getMarketListing',{id}).item;
  assert.equal(owner.applications[0].carerProfile.displayName,'测**');
  assert.match(owner.applications[0].carerProfile.experience,/上门喂养/);
@@ -58,9 +58,9 @@ test('legacy carers must supplement their profile and service scopes are enforce
  const f=fixture(),id=f.publish({serviceType:'walk',petType:'dog'});
  f.data.market_carers.set('alice',{id:'alice',userId:'alice',lifecycleId:'life-alice',status:'approved',experience:'旧版经验'});
  assert.equal(f.call('alice','getMarketCarer').carer.needsUpdate,true);
- assert.throws(()=>f.call('alice','applyMarket',{id,note:'测试申请不能绕过资料补充',accepted:true}),{code:'CARER_REQUIRED'});
+ assert.throws(()=>f.call('alice','applyMarket',{consentVersion:require('../miniprogram/services/care-terms').VERSION,id,note:'测试申请不能绕过资料补充',accepted:true}),{code:'CARER_REQUIRED'});
  f.call('alice','submitMarketCarer',application);f.call('admin','reviewMarketCarer',{id:'alice',decision:'approved',confirmed:true,checks:review});
- assert.throws(()=>f.call('alice','applyMarket',{id,note:'喂猫资质不能申请遛狗任务',accepted:true}),{code:'CARER_REQUIRED'});
+ assert.throws(()=>f.call('alice','applyMarket',{consentVersion:require('../miniprogram/services/care-terms').VERSION,id,note:'喂猫资质不能申请遛狗任务',accepted:true}),{code:'CARER_REQUIRED'});
 });
 test('cloud care remains closed even with the complete new application',()=>{
  const engine=createMarketEngine({careEnabled:false});

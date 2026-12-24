@@ -11,6 +11,26 @@ function bar(t,options={}){
  return {instance,routes,switches,definition};
 }
 const event=id=>({currentTarget:{dataset:{id}}});
+test('message tab unread badge combines global notices and chats and formats zero and large totals',async t=>{
+ let notices=0,chats=2;const calls=[];
+ const {instance:b}=bar(t,{call:async(action,payload)=>{calls.push({action,payload});if(action==='bootstrap')return {mode:'demo',user:{id:'first'}};if(action==='listMessages')return {unreadCount:notices};if(action==='listConversations')return {unreadCount:chats};return {};}});
+ await b.refreshUnread();assert.equal(b.data.messagesUnreadCount,2);assert.equal(b.data.messagesBadge,'2');
+ notices=98;chats=3;await b.refreshUnread();assert.equal(b.data.messagesBadge,'99+');
+ notices=0;chats=0;await b.refreshUnread();assert.equal(b.data.messagesBadge,'');
+ assert.ok(calls.filter(x=>x.action==='listMessages'||x.action==='listConversations').every(x=>!x.payload?.query&&!x.payload?.category));
+});
+test('message tab hides unknown totals and never restores a stale refresh after a page read receipt',async t=>{
+ let finish;const {instance:b}=bar(t,{call:async action=>action==='bootstrap'?{mode:'demo',user:{id:'first'}}:action==='listMessages'?{unreadCount:0}:new Promise(resolve=>{finish=resolve;})});
+ const pending=b.refreshUnread();await new Promise(resolve=>setImmediate(resolve));
+ b.updateUnread(0);finish({unreadCount:2});await pending;assert.equal(b.data.messagesBadge,'');
+ for(const value of [null,undefined,-1,1.5,NaN]){b.updateUnread(value);assert.equal(b.data.messagesUnreadCount,null);assert.equal(b.data.messagesBadge,'');}
+ b.updateUnread(2);assert.equal(b.data.messagesBadge,'2');
+});
+test('message badge refresh is discarded on hiding and a new account never inherits old unread counts',async t=>{
+ let finish,account='first';const {instance:b,definition}=bar(t,{call:async action=>action==='bootstrap'?{mode:'demo',user:{id:account}}:action==='listMessages'?{unreadCount:0}:account==='first'?new Promise(resolve=>{finish=resolve;}):{unreadCount:0}});
+ const pending=b.refreshUnread();await new Promise(resolve=>setImmediate(resolve));definition.pageLifetimes.hide.call(b);finish({unreadCount:9});await pending;assert.equal(b.data.messagesBadge,'');
+ account='second';definition.pageLifetimes.show.call(b);await b.refreshUnread();assert.equal(b.data.messagesUnreadCount,0);
+});
 test('publish opens in place, toggles closed, and navigating only occurs after selecting a type',async t=>{
  const {instance:b,routes,switches}=bar(t);const selected=b.data.selected;
  await b.togglePublish();assert.equal(b.data.visible,true);assert.equal(b.data.selected,selected);assert.deepEqual(routes,[]);assert.deepEqual(switches,[]);

@@ -1,5 +1,9 @@
 const api = require('../services/api');
 const choices = require('../data/publish-choices');
+function unreadData(value) {
+  const total=Number.isSafeInteger(value)&&value>=0?value:null;
+  return {messagesUnreadCount:total,messagesBadge:total>99?'99+':total>0?String(total):''};
+}
 const tabs = [
   { id: 'home', text: '首页', route: 'pages/community/index', icon: 'community' },
   { id: 'market', text: '爱心岛', route: 'pages/market/index', icon: 'market' },
@@ -9,17 +13,35 @@ const tabs = [
 ];
 Component({
   options: { styleIsolation: 'isolated' },
-  data: { tabs, choices: choices.filter(x=>x.id!=='carer'), selected: 'pages/community/index', visible: false, entered: false, careEnabled: false },
+  data: { tabs, choices: choices.filter(x=>x.id!=='carer'), selected: 'pages/community/index', visible: false, entered: false, careEnabled: false, ...unreadData(null) },
   lifetimes: {
     attached() { this._alive = true; const pages = getCurrentPages(); this.syncRoute(pages[pages.length - 1]?.route || 'pages/community/index'); },
-    detached() { this._alive = false; this._version = (this._version || 0) + 1; clearTimeout(this._enterTimer); clearTimeout(this._closeTimer); }
+    detached() { this._alive = false; this._unreadVersion=(this._unreadVersion||0)+1; this._version = (this._version || 0) + 1; clearTimeout(this._enterTimer); clearTimeout(this._closeTimer); }
   },
   pageLifetimes: {
-    hide() { this.closePublish(true); },
-    show() { const pages=getCurrentPages(); this.syncRoute(pages[pages.length-1]?.route || this.data.selected); }
+    hide() { this.updateUnread(null); this._badgeHidden=true; this.closePublish(true); },
+    show() { this._badgeHidden=false; const pages=getCurrentPages(); this.syncRoute(pages[pages.length-1]?.route || this.data.selected); }
   },
   methods: {
-    syncRoute(route) { if (!this._alive) return; this.closePublish(true); if (tabs.some(x=>x.route===route)) this.setData({ selected: route }); },
+    syncRoute(route) { if (!this._alive) return; this.closePublish(true); if (tabs.some(x=>x.route===route)) { this.setData({ selected: route }); return this.refreshUnread(); } },
+    updateUnread(value) {
+      this._unreadVersion=(this._unreadVersion||0)+1;
+      if(this._alive&&!this._badgeHidden)this.setData(unreadData(value));
+    },
+    async refreshUnread() {
+      if(!this._alive||this._badgeHidden)return;
+      const version=this._unreadVersion=(this._unreadVersion||0)+1;
+      const current=()=>this._alive&&!this._badgeHidden&&version===this._unreadVersion;
+      this.setData(unreadData(null));
+      try {
+        const boot=await api.call('bootstrap');
+        if(!current()||!boot?.user?.id)return;
+        const [notices,chats]=await Promise.all([api.call('listMessages'),api.call('listConversations')]);
+        if(!current())return;
+        const left=unreadData(notices?.unreadCount).messagesUnreadCount,right=unreadData(chats?.unreadCount).messagesUnreadCount;
+        this.setData(unreadData(left===null||right===null?null:left+right));
+      } catch (_) { if(current())this.setData(unreadData(null)); }
+    },
     async togglePublish() {
       if (!this._alive || this._navigating) return;
       if (this.data.visible && !this._closing) return this.closePublish();

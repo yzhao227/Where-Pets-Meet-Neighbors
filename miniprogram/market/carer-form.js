@@ -1,10 +1,11 @@
 'use strict';
 const s=require('../pages/_shared'),profile=require('../services/carer-profile');
+const careDocs=require('./care-documents');
 const blank=()=>({realName:'',phone:'',petPhoto:'',identityPhotos:{},services:[],pets:[],experienceYears:'',availability:[],introduction:''});
 function selections(form){return profile.groups.map(group=>({...group,options:group.options.map(([id,label])=>({id,label,selected:group.multi?(form[group.key]||[]).includes(id):form[group.key]===id}))}));}
 function preview(form){return form.services.length&&form.pets.length?profile.summary(form):'选好下方服务和经验后，自动生成简介。';}
 function present(page,carer,boot){
- const result={carer,carerText:!carer?'尚未提交':carer.needsUpdate?'需要补齐资料':({pending:'等待资料审核',approved:'本机资料审核通过',rejected:'请补充资料'})[carer.status],carerCanEdit:!carer||carer.needsUpdate||carer.status==='rejected'};
+ const result={careConsentText:careDocs.receiptText(carer&&carer.consentReceipt),carer,carerText:!carer?'尚未提交':carer.needsUpdate?'需要补齐资料':({pending:'等待资料审核',approved:'本机资料审核通过',rejected:'请补充资料'})[carer.status],carerCanEdit:!carer||carer.needsUpdate||carer.status==='rejected'};
  if(page._carerOwner!==boot.user.id){page._carerOwner=boot.user.id;page._carerAttempt=null;const form=blank();if(carer)for(const key of Object.keys(form))if(carer[key]!==undefined)form[key]=carer[key];Object.assign(result,{carerForm:form,carerGroups:selections(form),carerIntro:preview(form),carerAccepted:false,carerError:'',carerLocked:false});}
  return result;
 }
@@ -19,6 +20,7 @@ async function localPhoto(){
  return data;
 }
 const methods={
+ toggleCareDocument:careDocs.toggleCareDocument,
  carerInput(e){if(this.data.busy||this.data.carerLocked)return;const key=e.currentTarget.dataset.field;if(!['realName','phone','introduction'].includes(key))return;const form={...this.data.carerForm,[key]:e.detail.value};s.safe(this,{carerForm:form,carerIntro:preview(form),carerError:''});},
  chooseCarerOption(e){if(this.data.busy||this.data.carerLocked)return;const {field,id}=e.currentTarget.dataset,group=profile.groups.find(g=>g.key===field);if(!group||!group.options.some(([key])=>key===id))return;const previous=this.data.carerForm[field],value=group.multi?(previous.includes(id)?previous.filter(key=>key!==id):previous.concat(id)):id,form={...this.data.carerForm,[field]:value};s.safe(this,{carerForm:form,carerGroups:selections(form),carerIntro:preview(form),carerError:''});},
  carerConsent(){if(!this.data.busy&&!this.data.carerLocked)s.safe(this,{carerAccepted:!this.data.carerAccepted,carerError:''});},
@@ -31,10 +33,10 @@ const methods={
  submitCarer(){return s.action(this,async()=>{
   if(this.data.mode!=='demo'||!this.data.careEnabled){s.safe(this,{carerError:'真实照护接单尚未开放'});return;}
   try{
-   if(!this._carerAttempt){const payload={...this.data.carerForm,accepted:this.data.carerAccepted};const need=(ok,code,message)=>{if(!ok)throw Object.assign(new Error(message),{code});};profile.validate(payload,need,(value,label,min,max)=>{need(typeof value==='string'&&value.trim().length>=min&&value.trim().length<=max,'INVALID_INPUT','请填写'+label);return value.trim();});this._carerAttempt=JSON.parse(JSON.stringify(payload));}
+   if(!this._carerAttempt){const payload={...this.data.carerForm,accepted:this.data.carerAccepted,consentVersion:careDocs.VERSION};const need=(ok,code,message)=>{if(!ok)throw Object.assign(new Error(message),{code});};profile.validate(payload,need,(value,label,min,max)=>{need(typeof value==='string'&&value.trim().length>=min&&value.trim().length<=max,'INVALID_INPUT','请填写'+label);return value.trim();});this._carerAttempt=JSON.parse(JSON.stringify(payload));}
    s.safe(this,{carerLocked:true,carerError:''});const boot=await s.api.call('bootstrap');if(this._closed)return;if(boot.user.id!==this._carerOwner)throw Object.assign(new Error('账号已变化，请重新进入申请页'),{code:'ACCOUNT_CHANGED'});
    const result=await s.api.call('submitMarketCarer',this._carerAttempt);if(!result.carer||!result.carer.id)throw new Error('提交结果待确认，请重试本次申请');this._carerAttempt=null;if(this._closed)return;s.safe(this,{carerLocked:false,carerAccepted:false,...present(this,result.carer,boot)});s.toast('资料已提交，等待审核');
-  }catch(error){if(['INVALID_INPUT','VERIFICATION_REQUIRED','CARE_UNAVAILABLE','CONFLICT','ACCOUNT_CHANGED'].includes(error.code)){this._carerAttempt=null;s.safe(this,{carerLocked:false});}s.safe(this,{carerError:error.message||'提交结果待确认，请重试'});if(error.code==='VERIFICATION_REQUIRED')s.openVerification();}
+  }catch(error){if(['INVALID_INPUT','AGREEMENT_CHANGED','VERIFICATION_REQUIRED','CARE_UNAVAILABLE','CONFLICT','ACCOUNT_CHANGED'].includes(error.code)){this._carerAttempt=null;s.safe(this,{carerLocked:false});}s.safe(this,{carerError:error.message||'提交结果待确认，请重试'});if(error.code==='VERIFICATION_REQUIRED')s.openVerification();}
  });}
 };
-module.exports={data:{carerForm:blank(),carerGroups:selections(blank()),carerIntro:preview(blank()),carerAccepted:false,carerError:'',carerLocked:false,carerCanEdit:true,carerPhotoSlots:[{id:'front',label:'身份证人像面'},{id:'back',label:'身份证国徽面'}]},present,methods};
+module.exports={data:{careDocuments:careDocs.forStage('carer'),careConsentText:'',carerForm:blank(),carerGroups:selections(blank()),carerIntro:preview(blank()),carerAccepted:false,carerError:'',carerLocked:false,carerCanEdit:true,carerPhotoSlots:[{id:'front',label:'身份证人像面'},{id:'back',label:'身份证国徽面'}]},present,methods};

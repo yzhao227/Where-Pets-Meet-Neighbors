@@ -49,12 +49,12 @@ function dispatch(state,me,action,p,h){
  if(action==='getPetFriendHub'){
   const settings=stored(me.id,p.petId);
   const all=allCards();
-  const filters=p.filters||{};
+  const filters=preferences.basicFilters(p.filters||{});
   const matches=all.filter(x=>matched(from,x));
   const recommendation=from?getDaily(all):null;
   const items=(recommendation?recommendation.items:[]).filter(x=>
    (!filters.district||[x.city,x.district].filter(Boolean).join(' · ')===filters.district)&&(!filters.type||x.type===filters.type)&&
-   (!filters.size||x.size===filters.size)&&(!filters.energy||x.energy===filters.energy)&&(!filters.meeting||x.meeting===filters.meeting)&&
+   (!filters.meeting||x.meeting===filters.meeting)&&
    (!filters.age||x.ageMonths!==null&&(filters.age==='young'?x.ageMonths<12:filters.age==='adult'?x.ageMonths>=12&&x.ageMonths<84:filters.age==='senior'?x.ageMonths>=84:false)));
   return {selectedPetId:p.petId,pets:pets.list(me).map(x=>({id:x.id,name:x.name,photo:x.photo||'',type:x.type})),own:{petId:p.petId,name:currentPet.name,sex:currentPet.sex||'unknown',neuter:currentPet.neuter||'unknown',photo:currentPet.photo||'',enabled:false,revision:0,...settings,version:from?.version||''},items,matches,
    daily:recommendation?{day:recommendation.batch.day,limit:daily.LIMIT,total:recommendation.batch.targets.length,chosen:recommendation.batch.targets.filter(seen).length,remaining:recommendation.items.length,exhausted:recommendation.batch.targets.filter(seen).length>=daily.LIMIT,refreshAt:Date.parse(recommendation.batch.day+'T00:00:00+08:00')+daily.DAY}:null,

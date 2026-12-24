@@ -1,0 +1,17 @@
+<details id="care-tools" class="trial-toolbar" open>
+ <summary><span>喂养遛狗体验</span><span>展开 / 收起工具</span></summary>
+ <div class="trial-panel" aria-label="喂养遛狗体验工具">
+  <section class="trial-next">
+   <div class="trial-current-card"><div class="trial-flow-label">当前环节</div><h2 id="care-step"></h2><div id="care-hint" class="trial-role-help"></div></div>
+   <button id="care-next" class="trial-primary">前往当前环节</button><button id="care-prefill">预填示例资料</button>
+  </section>
+  <section class="trial-role-section"><div id="care-role-label" class="trial-role-current"></div><div id="care-roles" class="trial-roles"></div></section>
+  <p class="trial-role-help">仅本地模拟 · 不会下真实订单或付款。使用示例材料，无需上传真实证件。提交、审核和安全确认由你操作。</p>
+  <div><button id="care-date">推进到约定服务日</button><button id="care-incident">体验异常 / 求助</button></div>
+  <section class="trial-utilities">
+   <details class="trial-outline"><summary>查看完整流程</summary><ol id="care-steps"></ol><p class="trial-role-help">审核不通过可退回；服务开始前可取消；异常需认领处理，中断不算正常完成。</p></details>
+   <details class="trial-feedback"><summary>记录优化意见 <span id="care-count"></span></summary><label for="care-feedback-step">对应环节</label><select id="care-feedback-step"></select><label for="care-note">遇到的问题或希望调整的地方</label><textarea id="care-note" rows="3" maxlength="1500"></textarea><button id="care-save">保存意见</button><button id="care-export">导出体验记录</button></details>
+  </section>
+  <div class="trial-footer"><button id="care-reset">重新开始</button><button id="care-exit">退出体验</button><button id="care-collapse">收起工具</button></div>
+ </div>
+</details>

@@ -12,7 +12,7 @@
   <view class="action-tabbar-row">
     <block wx:for="{{tabs}}" wx:key="id">
       <button wx:if="{{item.action}}" class="publish-trigger {{entered ? 'is-open' : ''}}" bindtap="togglePublish" aria-label="{{visible ? '收起发布菜单' : '打开发布菜单'}}" aria-expanded="{{visible}}"><view class="publish-trigger-face"><view class="publish-plus" aria-hidden="true"></view></view></button>
-      <button wx:else class="action-tab {{selected === item.route ? 'is-selected' : ''}}" bindtap="switchTab" data-id="{{item.id}}" aria-label="{{item.text}}" aria-current="{{selected === item.route ? 'page' : 'false'}}" disabled="{{visible}}"><image class="action-tab-icon" src="{{'/assets/tab-' + item.icon + (selected === item.route ? '-active' : '') + '.png'}}" mode="aspectFit"/><text>{{item.text}}</text></button>
+      <button wx:else class="action-tab {{selected === item.route ? 'is-selected' : ''}}" bindtap="switchTab" data-id="{{item.id}}" aria-label="{{item.text + (item.id === 'messages' && messagesUnreadCount > 0 ? '，' + messagesUnreadCount + '条未读' : '')}}" aria-current="{{selected === item.route ? 'page' : 'false'}}" disabled="{{visible}}"><view class="action-tab-icon-wrap"><image class="action-tab-icon" src="{{'/assets/tab-' + item.icon + (selected === item.route ? '-active' : '') + '.png'}}" mode="aspectFit"/><text wx:if="{{item.id === 'messages' && messagesBadge}}" class="action-tab-badge" aria-hidden="true">{{messagesBadge}}</text></view><text>{{item.text}}</text></button>
     </block>
   </view>
 </view>

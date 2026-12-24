@@ -1,7 +1,10 @@
 'use strict';
 const adoption=require('./adoption-engine');
+const adoptionStatus=require('./market-adoption-status');
+const petTypes=require('./market-pet-types');
 const carers=require('./carer-profile');
 const care=require('./care-safety');
+const careTerms=require('./care-terms');
 // Canonical domain; scripts/sync-market.js copies this file to the cloud package.
 // An entire matching decision lives in one document, so selecting a person and
 // confirming completion never depend on a non-transactional query result.
@@ -11,7 +14,7 @@ const WRITES = ['createMarketListing', 'updateAdoptionListing', 'reviewMarketLis
 const ACTIONS = READS.concat(WRITES);
 const VERIFIED = ['createMarketListing','updateAdoptionListing', 'applyMarket', 'selectMarketApplicant', 'recordMarketService', 'submitMarketCarer', 'submitMarketFeedback',...adoption.ACTIONS,...care.ACTIONS];
 const COMMON = ['kind','title','city','district','description'];
-const FIELDS = { adoption: ['petType','age','health','reason','requirements','free','photoTickets','adoptionDetails','medicalTickets','consentVersion'], care: ['petType','health','serviceType','serviceDate','timeSlot','duration','priceCents'], hospital: ['address','phone','hours','source','services','latitude','longitude','photoTickets'] };
+const FIELDS = { adoption: ['petType','age','health','reason','requirements','free','photoTickets','adoptionDetails','medicalTickets','consentVersion'], care: ['petType','health','serviceType','serviceDate','timeSlot','duration','priceCents','consentVersion','accepted'], hospital: ['address','phone','hours','source','services','latitude','longitude','photoTickets'] };
 function failure(code,message) { throw Object.assign(new Error(message),{code}); }
 function key(parts) {
   const input=JSON.stringify(parts);
@@ -36,12 +39,11 @@ function createMarketEngine({now=Date.now,careEnabled=false,fail=failure}={}) {
     const hospital=p.kind==='hospital';
     const r={kind:p.kind,title:text(p.title,'标题',2,60),city:hospital?optional(p.city,'城市',30):text(p.city,'城市',2,30),district:hospital?'':text(p.district,'区县',2,30),description:hospital||p.kind==='adoption'&&!p.description?'':text(p.description,'说明',10,1500)};
     if(p.kind!=='hospital') {
-      need(p.kind==='adoption'&&!p.petType||['cat','dog','other'].includes(p.petType),'INVALID_INPUT','请选择宠物类型');r.petType=p.petType||'';r.health=text(p.health,'健康与照护情况',2,300);
+      need(p.kind==='adoption'?(!p.petType||petTypes.ids.includes(p.petType)):['cat','dog','other'].includes(p.petType),'INVALID_INPUT','请选择宠物类型');r.petType=p.petType||'';r.health=text(p.health,'健康与照护情况',2,300);
     }
     if(p.kind==='adoption') {
       need(p.consentVersion===adoption.CONSENT_VERSION,'AGREEMENT_CHANGED','请阅读并确认最新送养协议');r.consentVersion=p.consentVersion;
       r.adoptionDetails=adoption.details(p.adoptionDetails,need,text);r.medicalTickets=adoption.tickets(p.medicalTickets,need);r.workflowVersion=2;
-      need(!p.petType||['cat','dog'].includes(p.petType),'INVALID_INPUT','首版领养仅支持猫和狗');
       need(p.free===true,'INVALID_INPUT','领养必须完全免费，不得收取押金或捆绑消费');
       Object.assign(r,{free:true,age:text(p.age,'年龄',1,30),reason:text(p.reason,'送养原因',2,300),requirements:text(p.requirements,'领养要求',2,500)});
 
@@ -50,11 +52,11 @@ function createMarketEngine({now=Date.now,careEnabled=false,fail=failure}={}) {
       need(p.photoTickets===undefined||Array.isArray(p.photoTickets)&&p.photoTickets.length<=3&&p.photoTickets.every(t=>typeof t==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(t)),'INVALID_INPUT','最多添加三张已审核照片');r.photoTickets=[...new Set(p.photoTickets||[])];
     }
     if(p.kind==='care') {
-      need(careEnabled,'CARE_UNAVAILABLE','真实照护接单尚未开放');
+      need(careEnabled,'CARE_UNAVAILABLE','真实照护接单尚未开放');careTerms.validate(p,need);
       need(['feed','walk'].includes(p.serviceType),'INVALID_INPUT','请选择喂养或遛狗');
       need(/^\d{4}-\d{2}-\d{2}$/.test(p.serviceDate||'')&&new Date(p.serviceDate+'T00:00:00+08:00').getTime()+86400000>now()&&new Date(p.serviceDate+'T00:00:00Z').toISOString().slice(0,10)===p.serviceDate,'INVALID_INPUT','请选择有效的未来服务日期');
       need(Number.isInteger(p.priceCents)&&p.priceCents>=100&&p.priceCents<=1000000,'INVALID_INPUT','请填写 1–10000 元的单次任务总酬金');
-      Object.assign(r,{serviceType:p.serviceType,serviceDate:p.serviceDate,timeSlot:text(p.timeSlot,'服务时段',2,100),duration:text(p.duration,'次数与时长',2,100),priceCents:p.priceCents});
+      Object.assign(r,{consentVersion:p.consentVersion,serviceType:p.serviceType,serviceDate:p.serviceDate,timeSlot:text(p.timeSlot,'服务时段',2,100),duration:text(p.duration,'次数与时长',2,100),priceCents:p.priceCents});
     }
     if(p.kind==='hospital') {
       Object.assign(r,{address:text(p.address,'详细地址',5,200),phone:optional(p.phone,'公开电话',30),hours:optional(p.hours,'营业时间',100),source:optional(p.source,'信息来源',300),services:optional(p.services,'服务范围',300)});
@@ -64,17 +66,24 @@ function createMarketEngine({now=Date.now,careEnabled=false,fail=failure}={}) {
     return r;
   }
   function view(row,ctx,detail=false) {
+    const stage=adoptionStatus.stage(row),canViewDetail=adoptionStatus.canViewDetail(row,ctx),coverOnly=['processing','adopted'].includes(stage);
+    if(!detail&&coverOnly&&!canViewDetail)return {id:row.id,kind:row.kind,status:row.status,createdAt:row.createdAt,photos:(row.photos||[]).slice(0,1),adoptionStatus:stage,canViewDetail:false,coverOnly:true};
     const own=row.ownerId===ctx.userId, privileged=own||(ctx.isAdmin&&(row.status==='pending'||ctx.marketCaseListingId===row.id)), app=(row.applications||[]).find(a=>a.userId===ctx.userId);
     const result={id:row.id,kind:row.kind,title:row.title,city:row.city,district:row.district,description:row.description,status:row.status,createdAt:row.createdAt,checkedAt:row.checkedAt||null,isOwner:own,
       photos:row.photos||[],isParticipant:participant(row,ctx),myApplication:app?{status:app.status,note:app.note,createdAt:app.createdAt}:null};
     for(const name of FIELDS[row.kind]) if(!['photoTickets','medicalTickets','latitude','longitude'].includes(name)&&row[name]!==undefined) result[name]=row[name];
     if(row.point)result.point=row.point;
     if(detail) {
+      if(row.kind==='care'){
+        if(own||privileged)result.careDeclarationReceipt=row.careDeclarationReceipt||null;
+        if(app)result.myApplication.consentReceipt=app.consentReceipt||null;
+      }
       if(row.kind!=='hospital'&&row.status==='open') result.ownerId=row.ownerId;
-      if(privileged){result.reviewNote=row.reviewNote||'';result.applications=(row.applications||[]).map(a=>({userId:a.userId,note:a.note,status:a.status,createdAt:a.createdAt,conditions:a.conditions||null,...(row.kind==='care'?{carerProfile:a.carerProfile||null}:{})}));}
+      if(privileged){result.reviewNote=row.reviewNote||'';result.applications=(row.applications||[]).map(a=>({userId:a.userId,note:a.note,status:a.status,createdAt:a.createdAt,conditions:a.conditions||null,...(row.kind==='care'?{carerProfile:a.carerProfile||null,consentReceipt:a.consentReceipt||null}:{})}));}
       if(participant(row,ctx)||(ctx.isAdmin&&(row.kind!=='care'||ctx.marketCaseListingId===row.id))){result.selectedId=row.selectedId||'';result.records=row.records||[];result.ownerConfirmed=!!row.ownerConfirmed;result.applicantConfirmed=!!row.applicantConfirmed;result.closeReason=row.closeReason||'';if(row.kind!=='hospital')result.ownerId=row.ownerId;}
     }
     adoption.project(row,result,ctx,detail,now());care.project(row,result,ctx,detail);
+    if(row.kind==='adoption')Object.assign(result,{adoptionStatus:stage,canViewDetail,coverOnly});
     return result;
   }
   const visible=(r,ctx)=>(!r.hidden&&['open','invited','matched','followup','completed'].includes(r.status))||r.ownerId===ctx.userId||ctx.isAdmin||(r.applications||[]).some(a=>a.userId===ctx.userId);
@@ -113,15 +122,16 @@ function createMarketEngine({now=Date.now,careEnabled=false,fail=failure}={}) {
     }
     if(action==='listMarket') {
       need(Object.keys(FIELDS).includes(p.kind),'INVALID_INPUT','请选择爱心岛分类');
+      if(p.kind==='adoption')need(!p.adoptionStatus||adoptionStatus.options.some(s=>s.id===p.adoptionStatus),'INVALID_INPUT','请选择有效的领养状态');
       const query=String(p.query||'').trim().toLowerCase().slice(0,80);
-      const rows=(yield*all('market_listings',{kind:p.kind,status:'open'})).filter(r=>!r.hidden&&(!p.city||(r.city||'').includes(p.city)||r.kind==='hospital'&&(r.address||'').includes(p.city))&&(!p.petType||r.petType===p.petType)&&(!p.serviceType||r.serviceType===p.serviceType)&&(!query||[r.title,r.city,r.district,r.description,r.services,r.address].join(' ').toLowerCase().includes(query)));
+      const rows=(yield*all('market_listings',p.kind==='adoption'?{kind:p.kind}:{kind:p.kind,status:'open'})).filter(r=>!r.hidden&&(p.kind!=='adoption'||!!adoptionStatus.stage(r)&&(!p.adoptionStatus||adoptionStatus.stage(r)===p.adoptionStatus))&&(!p.city||(r.city||'').includes(p.city)||r.kind==='hospital'&&(r.address||'').includes(p.city))&&(!p.petType||r.petType===p.petType)&&(!p.serviceType||r.serviceType===p.serviceType)&&(!query||[r.title,r.city,r.district,r.description,r.services,r.address].join(' ').toLowerCase().includes(query)));
       return {...page(rows,p,r=>view(r,ctx)),careEnabled};
     }
     if(action==='listMyMarket') {
       if(p.role==='feedback')return page(yield*all('market_feedback',{userId:ctx.userId}),p,r=>({id:r.id,kind:'feedback',title:r.title,status:r.status,note:r.note,resolution:r.resolution||'',appealed:!!r.appealed,createdAt:r.createdAt}));
       const rows=yield*all('market_listings');return page(rows.filter(r=>p.role==='applied'?(r.applications||[]).some(a=>a.userId===ctx.userId):r.ownerId===ctx.userId),p,r=>view(r,ctx));
     }
-    if(action==='getMarketListing') {const row=yield*requireRow(p.id);need(visible(row,ctx),'NOT_FOUND','这条信息未公开或已下架');return {item:view(row,ctx,true),careEnabled};}
+    if(action==='getMarketListing') {const row=yield*requireRow(p.id);need(visible(row,ctx)&&adoptionStatus.canViewDetail(row,ctx),'NOT_FOUND','这条信息未公开或当前仅相关人员可查看');return {item:view(row,ctx,true),careEnabled};}
     if(action==='getMarketCarer') {const row=yield*get('market_carers',ctx.userId);return {carer:carers.project(row,true),careEnabled};}
     if(action==='listMarketReview') {admin(ctx);need(['listings','carers','feedback'].includes(p.type),'INVALID_INPUT','请选择审核类型');const table={listings:'market_listings',carers:'market_carers',feedback:'market_feedback'}[p.type];return page((yield*all(table,{status:'pending'})),p,r=>p.type==='listings'?view(r,ctx,true):p.type==='carers'?{...carers.project(r,true),isOwner:r.userId===ctx.userId}:r.careIncident?{...r,note:'照护异常 · 请认领后查看详情',detail:undefined}:r);}
     if(action==='updateAdoptionListing'){
@@ -140,13 +150,13 @@ function createMarketEngine({now=Date.now,careEnabled=false,fail=failure}={}) {
       const photos=yield*adoption.photos(input.photoTickets,ctx,id,{need,get,put});
       const medicalPhotos=input.kind==='adoption'?yield*adoption.proofs(input,{},ctx,id,{need,get,put}):{};
       if(['adoption','hospital'].includes(input.kind))need(photos.length>0,'INVALID_INPUT',input.kind==='hospital'?'请至少添加一张医院/店的实拍照片':'请至少添加一张真实宠物照片');
-      const row={...input,id,photos,medicalPhotos,ownerId:ctx.userId,lifecycleId:ctx.lifecycleId,requestId:req,fingerprint:JSON.stringify(input),status:'pending',createdAt:now(),applications:[],records:[],declarationVersion:input.kind==='adoption'?adoption.TERMS_VERSION:null,...(input.kind==='adoption'?{declarationReceipt:adoption.receipt(p.consentVersion,'sender',ctx.userId,id,now(),need)}:{})};yield*put('market_listings',id,row);return {item:view(row,ctx,true)};
+      const row={...input,id,photos,medicalPhotos,ownerId:ctx.userId,lifecycleId:ctx.lifecycleId,requestId:req,fingerprint:JSON.stringify(input),status:'pending',createdAt:now(),applications:[],records:[],declarationVersion:input.kind==='adoption'?adoption.TERMS_VERSION:null,...(input.kind==='adoption'?{declarationReceipt:adoption.receipt(p.consentVersion,'sender',ctx.userId,id,now(),need)}:{})};if(input.kind==='care')row.careDeclarationReceipt=careTerms.receipt(p,'publisher',ctx.userId,id,now(),need);yield*put('market_listings',id,row);return {item:view(row,ctx,true)};
     }
     if(action==='submitMarketCarer') {
       need(careEnabled&&ctx.demo===true,'CARE_UNAVAILABLE','真实照护接单尚未开放');const input=carers.validate(p,need,text),old=yield*get('market_carers',ctx.userId);
       if(old&&old.status!=='rejected'&&old.lifecycleId===ctx.lifecycleId&&Object.keys(input).every(k=>JSON.stringify(old[k])===JSON.stringify(input[k])))return {carer:carers.project(old,true)};
       need(!old||old.status==='rejected'||old.profileVersion!==3,'CONFLICT','申请已经提交，请先查看审核结果');
-      const row={...input,id:ctx.userId,userId:ctx.userId,lifecycleId:ctx.lifecycleId,status:'pending',createdAt:now()};yield*put('market_carers',row.id,row);return {carer:carers.project(row,true)};
+      const row={...input,consentReceipt:careTerms.receipt(p,'carer',ctx.userId,'',now(),need),id:ctx.userId,userId:ctx.userId,lifecycleId:ctx.lifecycleId,status:'pending',createdAt:now()};yield*put('market_carers',row.id,row);return {carer:carers.project(row,true)};
     }
     if(action==='reviewMarketCarer') {
       admin(ctx);need(careEnabled&&ctx.demo===true,'CARE_UNAVAILABLE','真实照护接单尚未开放');const row=yield*get('market_carers',ident(p.id));need(row,'NOT_FOUND','申请不存在');need(row.userId!==ctx.userId,'FORBIDDEN','不能审核自己的照护申请');const status=p.decision;
@@ -184,9 +194,10 @@ function createMarketEngine({now=Date.now,careEnabled=false,fail=failure}={}) {
       if(row.kind==='adoption')need(!row.ownerConfirmed&&!row.applicantConfirmed&&!row.handover&&!row.handoverAt&&!row.disputeOpen,'HANDOVER_REVIEW_REQUIRED','已经交接或有待核实问题，请通过需要帮助处理');
       need(participant(row,ctx)||ctx.isAdmin,'FORBIDDEN','仅发布者或已选中的申请人可取消');if(row.status==='closed')return {item:view(row,ctx,true)};need(row.status!=='completed','CONFLICT','已完成的记录不能取消');row.closeReason=text(p.note,'关闭原因',2,500);row.status='closed';
     } else if(action==='applyMarket') {
+      if(row.kind==='care')careTerms.validate(p,need);
       need(!row.hidden,'CONFLICT','这条信息已暂停申请');
       if(row.kind==='adoption'){need(row.workflowVersion===2,'ADOPTION_UPDATE_REQUIRED','请等待发布者补齐资料并重新审核');adoption.conditions(p.conditions,need,text);adoption.receipt(p.consentVersion,'applicant',ctx.userId,row.id,now(),need);}
-      need(row.kind!=='hospital'&&row.ownerId!==ctx.userId,'FORBIDDEN','不能申请这条信息');need(p.accepted===true,'INVALID_INPUT','请确认申请约定');const note=text(p.note,'申请说明',8,1000);
+      need(row.kind!=='hospital'&&row.ownerId!==ctx.userId,'FORBIDDEN','不能申请这条信息');need(p.accepted===true,'INVALID_INPUT','请确认申请约定');const note=row.kind==='adoption'?text(p.note===undefined?'':p.note,'申请说明',0,1000):text(p.note,'申请说明',8,1000);
       need(!(yield*get('blocks',row.ownerId+'__'+ctx.userId))&&!(yield*get('blocks',ctx.userId+'__'+row.ownerId)),'FORBIDDEN','当前无法与这位用户互动');
       const existing=row.applications.find(a=>a.userId===ctx.userId);if(existing&&existing.status==='pending'){need(existing.note===note&&(row.kind!=='adoption'||JSON.stringify(existing.conditions)===JSON.stringify(adoption.conditions(p.conditions,need,text))&&existing.portraitTicket===p.portraitTicket),'IDEMPOTENCY_CONFLICT','已提交申请，请先查看进度');return {item:view(row,ctx,true)};}
       need(row.status==='open','CONFLICT','当前已不接受申请');let carerProfile=null;if(row.kind==='care'){need(careEnabled,'CARE_UNAVAILABLE','真实照护接单尚未开放');need(new Date(row.serviceDate+'T23:59:59+08:00').getTime()>now(),'CONFLICT','任务日期已过期');const carer=yield*get('market_carers',ctx.userId);need(carers.supports(carer,row)&&carer.lifecycleId===ctx.lifecycleId,'CARER_REQUIRED','请先补齐照护资料并通过对应服务审核');carerProfile=carers.project(carer);}
@@ -196,13 +207,14 @@ function createMarketEngine({now=Date.now,careEnabled=false,fail=failure}={}) {
         if(existing&&existing.portraitTicket===p.portraitTicket&&existing.portraitPhoto)portraitPhoto=existing.portraitPhoto;
         else portraitPhoto=(yield*adoption.photos([p.portraitTicket],ctx,row.id,{need,get,put}))[0];
       }
-      row.applications=row.applications.filter(a=>a.userId!==ctx.userId).concat({userId:ctx.userId,lifecycleId:ctx.lifecycleId,note,status:'pending',createdAt:now(),...(row.kind==='adoption'?{conditions:adoption.conditions(p.conditions,need,text),termsVersion:adoption.TERMS_VERSION,consentReceipt:adoption.receipt(p.consentVersion,'applicant',ctx.userId,row.id,now(),need),portraitTicket:p.portraitTicket,portraitPhoto}: {carerProfile})});
+      row.applications=row.applications.filter(a=>a.userId!==ctx.userId).concat({userId:ctx.userId,lifecycleId:ctx.lifecycleId,note,status:'pending',createdAt:now(),...(row.kind==='adoption'?{conditions:adoption.conditions(p.conditions,need,text),termsVersion:adoption.TERMS_VERSION,consentReceipt:adoption.receipt(p.consentVersion,'applicant',ctx.userId,row.id,now(),need),portraitTicket:p.portraitTicket,portraitPhoto}: {carerProfile,consentReceipt:careTerms.receipt(p,'applicant',ctx.userId,row.id,now(),need)})});
     } else if(action==='withdrawMarketApplication') {
       const app=row.applications.find(a=>a.userId===ctx.userId);need(app,'NOT_FOUND','没有找到申请');need(['pending','withdrawn'].includes(app.status),'CONFLICT','已选中的申请请通过取消处理');app.status='withdrawn';
     } else if(action==='selectMarketApplicant'||action==='rejectMarketApplicant') {
       need(!row.hidden,'CONFLICT','这条信息已暂停匹配');
       owner(row,ctx);const app=row.applications.find(a=>a.userId===p.applicantId);need(app,'NOT_FOUND','申请不存在');
       if(action==='selectMarketApplicant'&&row.selectedId===app.userId)return {item:view(row,ctx,true)};
+      if(row.kind==='adoption'&&action==='rejectMarketApplicant'&&app.status==='rejected')return {item:view(row,ctx,true)};
       need(row.status==='open'&&app.status==='pending','CONFLICT','申请状态已变化，请刷新');
       if(action==='rejectMarketApplicant')app.status='rejected';else {
         need(!(yield*get('blocks',row.ownerId+'__'+app.userId))&&!(yield*get('blocks',app.userId+'__'+row.ownerId)),'FORBIDDEN','当前无法与这位申请人互动');
@@ -223,5 +235,5 @@ function createMarketEngine({now=Date.now,careEnabled=false,fail=failure}={}) {
   function* cleanupUser(userId) {for(const r of yield*all('market_listings'))if(r.ownerId===userId||(r.applications||[]).some(a=>a.userId===userId))yield ['cleanupMarket',r.id,userId];yield ['remove','market_carers',userId];for(const r of yield*all('market_feedback',{userId}))yield ['remove','market_feedback',r.id];}
   return {execute,cleanupUser};
 }
-function cleanUserRecord(row,userId){if(!row)return null;if(row.ownerId===userId)return null;const selected=row.selectedId===userId;return {...row,applications:(row.applications||[]).filter(a=>a.userId!==userId),agreementHistory:(row.agreementHistory||[]).filter(a=>a.applicantId!==userId),...(selected?{selectedId:'',carePlan:null,careVisits:[],careIncidents:[],careRevision:0,agreement:null,agreementHistory:[],handover:null,followups:[],followupSchedule:[],activeCases:[],disputeOpen:false,records:[],ownerConfirmed:false,applicantConfirmed:false,status:row.status==='completed'?'completed':'closed',closeReason:'对方已清除账号'}:{})};}
+function cleanUserRecord(row,userId){if(!row)return null;if(row.ownerId===userId)return null;const selected=row.selectedId===userId;return {...row,applications:(row.applications||[]).filter(a=>a.userId!==userId),agreementHistory:(row.agreementHistory||[]).filter(a=>a.applicantId!==userId),...(selected?{selectedId:'',carePlan:null,carePlanHistory:[],careVisits:[],careIncidents:[],careRevision:0,agreement:null,agreementHistory:[],handover:null,followups:[],followupSchedule:[],activeCases:[],disputeOpen:false,records:[],ownerConfirmed:false,applicantConfirmed:false,status:row.status==='completed'?'completed':'closed',closeReason:'对方已清除账号'}:{})};}
 module.exports={createMarketEngine,TABLES,ACTIONS,WRITES,VERIFIED,cleanUserRecord,adoptionMedia:adoption.media};

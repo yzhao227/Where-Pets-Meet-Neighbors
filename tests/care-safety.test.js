@@ -8,14 +8,14 @@ function fixture(){
  data.market_listings.set('care',{id:'care',kind:'care',ownerId:'owner',selectedId:'alice',status:'matched',serviceDate:'2099-01-02',serviceType:'feed',petType:'cat',title:'测试照护',applications:[{userId:'alice',status:'selected'}],records:[]});
  const store={get:(t,id)=>structuredClone(data[t].get(id)||null),all:(t,f={})=>[...data[t].values()].filter(r=>Object.entries(f).every(([k,v])=>r[k]===v)),set:(t,id,r)=>data[t].set(id,structuredClone(r))};
  const engine=createMarketEngine({now:()=>time,careEnabled:true});const call=(who,action,p={})=>driveSync(engine.execute(action,{id:'care',...p},{userId:who,lifecycleId:'life-'+who,isAdmin:who==='admin',demo:true}),store);
- const ready=()=>{call('owner','prepareCarePlan',{plan,version:0,requestId:'plan-one'});for(const who of ['owner','alice'])call(who,'confirmCarePlan',{version:1,accepted:true});};
+ const ready=()=>{call('owner','prepareCarePlan',{plan,version:0,requestId:'plan-one'});for(const who of ['owner','alice'])call(who,'confirmCarePlan',{consentVersion:require('../miniprogram/services/care-terms').VERSION,version:1,accepted:true});};
  return {call,data,ready,time:v=>time=v};
 }
 test('care requires a versioned bilateral handover before visits and rejects stale edits',()=>{
  const f=fixture();assert.throws(()=>f.call('alice','startCareVisit',{version:1,visit:1,requestId:'visit-one',accepted:true}),{code:'CARE_PLAN_REQUIRED'});
- f.call('owner','prepareCarePlan',{plan,version:0,requestId:'plan-one'});f.call('owner','confirmCarePlan',{version:1,accepted:true});
+ f.call('owner','prepareCarePlan',{plan,version:0,requestId:'plan-one'});f.call('owner','confirmCarePlan',{consentVersion:require('../miniprogram/services/care-terms').VERSION,version:1,accepted:true});
  assert.throws(()=>f.call('alice','startCareVisit',{version:1,visit:1,requestId:'visit-one',accepted:true}),{code:'CARE_PLAN_REQUIRED'});
- f.call('owner','prepareCarePlan',{plan:{...plan,visits:1},version:1,requestId:'plan-two'});assert.throws(()=>f.call('alice','confirmCarePlan',{version:1,accepted:true}),{code:'CARE_CHANGED'});
+ f.call('owner','prepareCarePlan',{plan:{...plan,visits:1},version:1,requestId:'plan-two'});assert.throws(()=>f.call('alice','confirmCarePlan',{consentVersion:require('../miniprogram/services/care-terms').VERSION,version:1,accepted:true}),{code:'CARE_CHANGED'});
  const row=f.call('owner','getMarketListing').item;assert.equal(row.carePlan.ownerAcceptedAt,null);
  assert.throws(()=>f.call('owner','prepareCarePlan',{plan,version:1,requestId:'plan-three'}),{code:'CARE_CHANGED'});
 });

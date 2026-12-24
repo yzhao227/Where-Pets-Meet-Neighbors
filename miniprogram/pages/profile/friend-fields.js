@@ -32,7 +32,7 @@ module.exports = {
    const draft=this.data.petFriendDraft;
    s.safe(this,{
     friendSingleGroups:singles.map(group=>({...group,choices:selected(group.choices,value=>draft[group.key]===value)})),
-    friendMultiGroups:preferences.GROUPS.map(group=>({...group,choices:selected([['',group.key==='availableTimes'?'暂不填写':'不限']].concat(group.choices),value=>value?(draft[group.key]||[]).includes(value):!(draft[group.key]||[]).length)}))
+    friendMultiGroups:preferences.BASIC_GROUPS.map(group=>({...group,choices:selected([['',group.key==='availableTimes'?'暂不填写':'不限']].concat(group.choices),value=>value?(draft[group.key]||[]).includes(value):!(draft[group.key]||[]).length)}))
    });
   },
   inputFriendField(e){
@@ -41,7 +41,7 @@ module.exports = {
   },
   pickFriendField(e){
    if(this.data.busy||this.data.friendLoading||this.data.friendError)return;
-   const {key,value}=e.currentTarget.dataset,one=singles.find(x=>x.key===key),many=preferences.GROUPS.find(x=>x.key===key);
+   const {key,value}=e.currentTarget.dataset,one=singles.find(x=>x.key===key),many=preferences.BASIC_GROUPS.find(x=>x.key===key);
    if(!one&&!many)return;
    let next=value;
    if(one&&!one.choices.some(x=>x[0]===value)||many&&value&&!many.choices.some(x=>x[0]===value))return;

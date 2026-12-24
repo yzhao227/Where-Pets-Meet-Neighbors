@@ -1,0 +1,45 @@
+<details id="trial-tools" class="trial-toolbar">
+  <summary><span id="trial-title">领养体验</span><span id="trial-toggle-label"><span class="trial-toggle-closed">展开工具</span><span class="trial-toggle-open">收起工具</span></span></summary>
+  <div class="trial-panel" aria-label="领养体验工具">
+    <section class="trial-next" aria-label="当前环节与下一环节">
+      <ol class="trial-flow" aria-label="流程进度">
+        <li class="trial-flow-current" aria-current="step">
+          <div class="trial-current-card">
+            <div class="trial-flow-label" id="trial-progress">当前环节</div>
+            <h2 id="trial-current-title">正在准备…</h2><div class="trial-flow-owner" id="trial-current-owner"></div>
+          </div>
+        </li>
+        <li class="trial-flow-following" id="trial-following">
+          <div class="trial-flow-label">下一环节<span id="trial-after-label"></span></div>
+          <h3 id="trial-following-title"></h3><div class="trial-flow-owner" id="trial-following-owner"></div>
+        </li>
+      </ol>
+      <div class="trial-step-actions">
+        <button id="trial-next" class="trial-primary" disabled>发布送养</button>
+        <button id="trial-sample" disabled>快捷预填本环节资料</button>
+      </div>
+    </section>
+    <section class="trial-role-section" aria-label="切换体验角色">
+        <div id="trial-role-current" class="trial-role-current"></div>
+        <div id="trial-role" class="trial-roles" role="group" aria-label="切换体验角色"></div>
+        <div id="trial-applicant-picker" hidden><div class="trial-applicant-label" id="trial-applicant-label">当前模拟申请人</div><div id="trial-applicant" class="trial-applicants" role="group" aria-labelledby="trial-applicant-label"></div></div>
+        <button id="trial-applicant-messages" hidden>查看这位申请人的消息</button>
+        <button id="trial-add-applicants" hidden>新增2位模拟申请人</button>
+        <div id="trial-role-help" class="trial-role-help"></div>
+        <div id="trial-role-status" class="trial-role-status" role="status" aria-live="polite"></div>
+    </section>
+    <button id="trial-advance" hidden>推进到下一次回访日期</button>
+    <section class="trial-utilities" aria-label="辅助工具">
+      <details class="trial-outline"><summary>查看完整流程</summary><ol id="trial-steps"></ol></details>
+      <details class="trial-feedback"><summary>记录优化意见 <span id="trial-feedback-count"></span></summary>
+      <button id="trial-save-note" class="trial-feedback-save" type="button">保存</button>
+      <div class="trial-tags" id="trial-tags"></div>
+      <label for="trial-note">补充说明（必填）</label><textarea id="trial-note" rows="3" maxlength="1500" required placeholder="请说明在哪个界面、进行了什么操作，以及遇到的问题或希望如何调整"></textarea>
+      <label for="trial-screenshots">相关界面截图（必填）</label>
+      <label class="trial-upload" for="trial-screenshots"><span aria-hidden="true">＋</span>添加截图<input id="trial-screenshots" type="file" accept="image/png,image/jpeg,image/webp" multiple aria-label="添加相关界面截图" aria-required="true"></label>
+      <div id="trial-screenshot-list" class="trial-screenshot-list"></div>
+      </details>
+    </section>
+    <div class="trial-footer"><button id="trial-reset">重新开始</button><button id="trial-exit">退出体验</button><button id="trial-collapse">收起工具</button></div>
+  </div>
+</details>

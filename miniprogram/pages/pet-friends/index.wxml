@@ -21,7 +21,7 @@
     <view class="{{trial ? 'trial-footer' : ''}}">
     <button wx:if="{{trial}}" class="trial-join" bindtap="joinFromTrial" disabled="{{busy}}">添加我的宠物 ›</button>
     <view wx:if="{{trial}}" class="trial-controls"><button bindtap="startTrial" disabled="{{busy}}">再体验一次</button><button bindtap="exitTrial" disabled="{{busy}}">退出体验</button></view>
-    <text class="swipe-hint">{{trial ? '示例体验 · 左滑跳过 · 右滑想认识' : '左滑跳过 · 右滑想认识 · 双方愿意再聊天'}}</text>
+    <text wx:if="{{!trial}}" class="swipe-hint">左滑跳过 · 右滑想认识 · 双方愿意再聊天</text>
     </view>
   </block>
 </view>

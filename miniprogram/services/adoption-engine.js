@@ -27,12 +27,13 @@ function details(value,need,text){
  need(['owner','authorized','rescue'].includes(value.sourceKind),'INVALID_INPUT','请选择宠物来源');
  need(value.adultConfirmed===true&&value.authorityConfirmed===true,'INVALID_INPUT','请确认已成年并有权送养；来源有争议时先寻主核实');
  const result={sourceKind:value.sourceKind,sourceEvidence:text(value.sourceEvidence,'来源依据',8,600),behavior:text(value.behavior,'性格与已知行为',5,500),adultConfirmed:true,authorityConfirmed:true};
+ if(value.breed!==undefined)result.breed=text(value.breed,'宠物品种',0,40);
  for(const field of ['vaccination','deworming','neutering']){need(['unknown','self_reported','document_available'].includes(value[field]),'INVALID_INPUT','请分别说明疫苗、驱虫和绝育的依据');result[field]=value[field];}
  return result;
 }
 function conditions(value,need,text){
  need(value&&value.adultConfirmed===true,'INVALID_INPUT','请确认已成年并填写领养条件');
- const r={adultConfirmed:true};for(const field of ['household','housing','experience','carePlan','medicalPlan'])r[field]=text(value[field],{household:'同住人意见',housing:'住房养宠条件',experience:'养宠经验与现有宠物',carePlan:'日常照护安排',medicalPlan:'就医准备'}[field],3,400);return r;
+ const r={adultConfirmed:true};for(const field of ['household','housing','experience','carePlan','medicalPlan']){if(field==='household'&&value[field]===undefined)continue;r[field]=text(value[field],{household:'同住人意见',housing:'住房养宠条件',experience:'养宠经验与现有宠物',carePlan:'日常照护安排',medicalPlan:'就医准备'}[field],3,400);}return r;
 }
 function project(row,result,ctx,detail,now){
  if(row.kind!=='adoption')return;
@@ -41,7 +42,7 @@ function project(row,result,ctx,detail,now){
  result.identityLabel=ctx.demo?'本机模拟 · 未实名认证':'身份核验尚未接通';
  if(!detail)return;
  const mine=(row.applications||[]).find(a=>a.userId===ctx.userId);
- if(mine&&result.myApplication)Object.assign(result.myApplication,{portraitPhoto:mine.portraitPhoto||'',consentReceipt:mine.consentReceipt||null});
+ if(mine&&result.myApplication)Object.assign(result.myApplication,{portraitPhoto:mine.portraitPhoto||'',consentReceipt:mine.consentReceipt||null,conditions:{...mine.conditions}});
  for(const a of result.applications||[]){const old=(row.applications||[]).find(old=>old.userId===a.userId)||{};Object.assign(a,{portraitPhoto:old.portraitPhoto||'',consentReceipt:old.consentReceipt||null});}
  if(row.ownerId===ctx.userId||result.applications)result.declarationReceipt=row.declarationReceipt||null;
  const party=row.ownerId===ctx.userId||row.selectedId===ctx.userId||(ctx.isAdmin&&ctx.marketCaseListingId===row.id);
@@ -95,7 +96,9 @@ function* execute(action,p,row,ctx,h){
  }else if(action==='prepareAdoptionHandover'){
   owner();matching();noHandover();need(row.agreement&&row.agreement.ownerAcceptedAt&&row.agreement.applicantAcceptedAt,'CONFLICT','双方确认同一份协议后才能交接');
   const req=request(p.requestId),input={occurredAt:p.occurredAt,note:text(p.note,'交接核对记录',8,1000)};
-  need(Number.isSafeInteger(input.occurredAt)&&input.occurredAt>=row.matchedAt&&input.occurredAt<=now(),'INVALID_INPUT','实际交接时间须在双方匹配后且不能是未来');
+  need(Number.isSafeInteger(input.occurredAt)&&input.occurredAt>0&&Number.isFinite(new Date(input.occurredAt).getTime()),'INVALID_INPUT','请填写有效的实际交接时间');
+  // Only the isolated browser trial supplies this trusted context, never request payloads.
+  if(!(ctx.demo===true&&ctx.allowTrialHandoverTime===true))need(input.occurredAt>=row.matchedAt&&input.occurredAt<=now(),'INVALID_INPUT','实际交接时间须在双方匹配后且不能是未来');
   if(row.handover&&existingRequest([row.handover],req,input))return;
   row.handover={version:(row.handoverSequence||0)+1,agreementVersion:row.agreement.version,...input,requestId:req,fingerprint:JSON.stringify(input),createdAt:now()};row.handoverSequence=row.handover.version;
  }else if(action==='confirmMarketCompletion'){
@@ -107,7 +110,7 @@ function* execute(action,p,row,ctx,h){
  }else if(action==='recordAdoptionFollowup'){
   need(isApplicant,'FORBIDDEN','仅本次领养人可以提交回访');need(['followup','completed'].includes(row.status),'CONFLICT','双方确认交接后才能回访');
   const req=request(p.requestId),input={day:p.day,note:typeof p.note==='string'?p.note.trim():'',wellbeing:p.wellbeing,photoTickets:p.photoTickets||[]};
-  need([0,...DAYS].includes(input.day),'INVALID_INPUT','请选择回访节点或普通动态');need(['well','help','rehoming'].includes(input.wellbeing),'INVALID_INPUT','请选择适应情况');
+  need([0,...DAYS].includes(input.day),'INVALID_INPUT','请选择回访节点或普通动态');need(['well','adjusting','help','rehoming'].includes(input.wellbeing),'INVALID_INPUT','请选择整体情况');
   need(input.note.length<=1000,'INVALID_INPUT','说明最多1000字');need(Array.isArray(input.photoTickets)&&input.photoTickets.length<=3&&new Set(input.photoTickets).size===input.photoTickets.length,'INVALID_INPUT','最多选择3张不同的近期照片');
   need(input.day===0||input.photoTickets.length>0,'INVALID_INPUT','第3、7、15、30天回访须上传近期照片；无法上传可先用普通动态或求助说明');
   need(input.photoTickets.length||input.note.length>=5,'INVALID_INPUT','请添加近期照片，或至少5字说明');

@@ -571,7 +571,21 @@ function createDemoService(platform, options) {
     if (marketDomain.ACTIONS.includes(action)) {
       if (marketDomain.VERIFIED.includes(action) && user.verification.status !== 'demo_verified') throw failure('VERIFICATION_REQUIRED','请先完成本机模拟核验');
       if (marketDomain.WRITES.includes(action) && !user.marketLifecycleId) user.marketLifecycleId=id(state,'market-life');
-      const response=marketRun(state,engine=>engine.execute(action,payload,{userId:user.id,lifecycleId:user.marketLifecycleId || '',isAdmin:user.isAdmin===true,demo:true}));
+      const informsApplicant=['selectMarketApplicant','rejectMarketApplicant'].includes(action);
+      const before=informsApplicant&&state.market_listings.find(row=>row.id===payload.id);
+      const previousStatus=before&&before.kind==='adoption'&&(before.applications.find(a=>a.userId===payload.applicantId)||{}).status;
+      const response=marketRun(state,engine=>engine.execute(action,payload,{userId:user.id,lifecycleId:user.marketLifecycleId || '',isAdmin:user.isAdmin===true,demo:true,allowTrialHandoverTime:platform.__preview===true&&platform.__adoptionTrial===true}));
+      if(previousStatus==='pending'){
+        const row=state.market_listings.find(item=>item.id===payload.id);
+        const application=row&&row.applications.find(a=>a.userId===payload.applicantId);
+        if(application&&application.status==='invited')pushMessage(state,application.userId,'收到领养邀请','送养人向你发出了「'+row.title+'」的领养邀请。请在48小时内查看并回应；接受后再共同确认领养约定和交接安排。','market',row.id,user.id,'system');
+        else if(application&&application.status==='rejected')pushMessage(state,application.userId,'领养申请结果','感谢你申请领养「'+row.title+'」。本次送养人未选择你，你可以继续看看其他待领养宠物。','market',row.id,user.id,'system');
+      }
+
+      if(response.item&&response.item.kind==='adoption')for(const application of response.item.applications||[]){
+        const applicant=state.users.find(person=>person.id===application.userId);
+        application.displayName=applicant&&applicant.nickname||'';
+      }
       if(marketDomain.WRITES.includes(action))persist(state);
       return response;
     }

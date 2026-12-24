@@ -19,9 +19,16 @@ function fixture(){
  return {call,data,create,publish,match,handover,photo,completePhotos,setTime:t=>time=t};
 }
 test('adoption administrator cannot approve own listing, and review evidence is required',()=>{const f=fixture(),id=f.create('admin');assert.throws(()=>f.call('admin','reviewMarketListing',{id,decision:'approved',confirmed:true}),{code:'FORBIDDEN'});assert.throws(()=>f.call('reviewer','reviewMarketListing',{id,decision:'approved',confirmed:true}),{code:'INVALID_INPUT'});});
+test('adoption application no longer requires household text or a separate application note',()=>{
+ const f=fixture(),id=f.publish(),remaining={...conditions};delete remaining.household;
+ assert.throws(()=>f.call('alice','applyMarket',{id,accepted:true,conditions:{...remaining,housing:''}}),{code:'INVALID_INPUT'});
+ assert.throws(()=>f.call('alice','applyMarket',{id,accepted:false,conditions:remaining}),{code:'INVALID_INPUT'});
+ const payload={id,accepted:true,conditions:remaining};f.call('alice','applyMarket',payload);f.call('alice','applyMarket',payload);
+ const app=f.data.market_listings.get(id).applications[0];assert.equal(app.note,'');assert.equal(Object.hasOwn(app.conditions,'household'),false);assert.equal(app.conditions.housing,conditions.housing);
+});
 test('adoption invitation requires applicant acceptance before agreement and handover',()=>{const f=fixture(),id=f.publish();f.call('alice','applyMarket',{id,note:'准备充分，能长期负责地照顾',accepted:true,conditions});f.call('owner','selectMarketApplicant',{id,applicantId:'alice'});assert.equal(f.call('alice','getMarketListing',{id}).item.status,'invited');assert.throws(()=>f.call('owner','confirmMarketCompletion',{id}),{code:'CONFLICT'});assert.throws(()=>f.call('owner','respondAdoptionInvitation',{id,accepted:true}),{code:'FORBIDDEN'});f.call('alice','respondAdoptionInvitation',{id,accepted:true});assert.equal(f.call('owner','getMarketListing',{id}).item.status,'matched');assert.throws(()=>f.call('owner','confirmMarketCompletion',{id}),{code:'CONFLICT'});});
 test('handover starts four private followups and only sender can finalize after thirty full days',()=>{const f=fixture(),id=f.publish();f.handover(id);let item=f.call('alice','getMarketListing',{id}).item;assert.equal(item.status,'followup');assert.deepEqual(item.followupSchedule.map(s=>s.day),[3,7,15,30]);assert.throws(()=>f.call('owner','finalizeAdoption',{id,accepted:true,reviewedFollowupCount:0}),{code:'TOO_EARLY'});f.setTime(START+30*DAY-1);assert.throws(()=>f.call('owner','finalizeAdoption',{id,accepted:true,reviewedFollowupCount:0}),{code:'TOO_EARLY'});f.setTime(START+30*DAY);assert.equal(f.call('owner','getMarketListing',{id}).item.status,'followup');assert.throws(()=>f.call('alice','finalizeAdoption',{id,accepted:true,reviewedFollowupCount:0}),{code:'FORBIDDEN'});f.completePhotos(id);item=f.call('owner','finalizeAdoption',{id,accepted:true,reviewedFollowupCount:4}).item;assert.equal(item.status,'completed');assert.equal(item.finalizedAt,START+30*DAY);assert.equal(f.call('owner','finalizeAdoption',{id,accepted:true,reviewedFollowupCount:0}).item.finalizedAt,item.finalizedAt);});
-test('followup photos use owned tickets, stay private and stable retries do not duplicate or fabricate checkpoints',()=>{const f=fixture(),id=f.publish();f.handover(id);f.setTime(START+3*DAY);f.photo('alice','followup-photo');const p={id,day:3,note:'吃喝正常，正在适应新家',wellbeing:'well',photoTickets:['followup-photo'],requestId:'followup-request'};f.call('alice','recordAdoptionFollowup',p);f.call('alice','recordAdoptionFollowup',p);const owner=f.call('owner','getMarketListing',{id}).item;assert.equal(owner.followups.length,1);assert.equal(owner.followupSchedule.filter(s=>s.submittedAt).length,1);assert.deepEqual(owner.followups[0].photos,['private://followup-photo']);assert.doesNotMatch(JSON.stringify(f.call('viewer','getMarketListing',{id})),/followup-photo|吃喝正常|followupSchedule|agreement/);assert.doesNotMatch(JSON.stringify(f.call('admin','getMarketListing',{id})),/followup-photo|吃喝正常/);assert.throws(()=>f.call('alice','recordAdoptionFollowup',{...p,note:'修改同一请求的内容'}),{code:'IDEMPOTENCY_CONFLICT'});assert.throws(()=>f.call('owner','recordAdoptionFollowup',{...p,requestId:'another-request'}),{code:'FORBIDDEN'});});
+test('followup photos use owned tickets, stay private and stable retries do not duplicate or fabricate checkpoints',()=>{const f=fixture(),id=f.publish();f.handover(id);f.setTime(START+3*DAY);f.photo('alice','followup-photo');const p={id,day:3,note:'吃喝正常，正在适应新家',wellbeing:'well',photoTickets:['followup-photo'],requestId:'followup-request'};f.call('alice','recordAdoptionFollowup',p);f.call('alice','recordAdoptionFollowup',p);const owner=f.call('owner','getMarketListing',{id}).item;assert.equal(owner.followups.length,1);assert.equal(owner.followupSchedule.filter(s=>s.submittedAt).length,1);assert.deepEqual(owner.followups[0].photos,['private://followup-photo']);assert.throws(()=>f.call('viewer','getMarketListing',{id}),{code:'NOT_FOUND'});assert.doesNotMatch(JSON.stringify(f.call('viewer','listMarket',{kind:'adoption'})),/followup-photo|吃喝正常|followupSchedule|agreement/);assert.doesNotMatch(JSON.stringify(f.call('admin','getMarketListing',{id})),/followup-photo|吃喝正常/);assert.throws(()=>f.call('alice','recordAdoptionFollowup',{...p,note:'修改同一请求的内容'}),{code:'IDEMPOTENCY_CONFLICT'});assert.throws(()=>f.call('owner','recordAdoptionFollowup',{...p,requestId:'another-request'}),{code:'FORBIDDEN'});});
 test('agreement versions and partial handovers block stale confirmation and ordinary cancellation',()=>{const f=fixture(),id=f.publish();f.match(id);const first=f.call('owner','prepareAdoptionAgreement',{id,note:'第一次协商的当面交接约定',requestId:'agreement-first'}).item;const second=f.call('owner','prepareAdoptionAgreement',{id,note:'第二次协商修改交接安排',requestId:'agreement-second'}).item;assert.throws(()=>f.call('alice','confirmAdoptionAgreement',{id,version:first.agreement.version,accepted:true}),{code:'CONFLICT'});for(const who of ['owner','alice'])f.call(who,'confirmAdoptionAgreement',{id,version:second.agreement.version,accepted:true});const row=f.call('owner','prepareAdoptionHandover',{id,occurredAt:START,note:'核对信息一致，宠物已实际交给领养人',requestId:'handover-partial'}).item;f.call('owner','confirmMarketCompletion',{id,handoverVersion:row.handover.version,accepted:true});assert.throws(()=>f.call('alice','closeMarketListing',{id,note:'改为普通取消试图重开'}),{code:'HANDOVER_REVIEW_REQUIRED'});});
 test('expired invitations reopen application without selecting an applicant automatically',()=>{const f=fixture(),id=f.publish();f.call('alice','applyMarket',{id,note:'认真准备长期照顾这只猫咪',accepted:true,conditions});f.call('owner','selectMarketApplicant',{id,applicantId:'alice'});f.setTime(START+2*DAY+1);assert.throws(()=>f.call('alice','respondAdoptionInvitation',{id,accepted:true}),{code:'INVITATION_EXPIRED'});f.call('owner','cancelAdoptionMatch',{id,note:'邀请过期，重新开放匹配'});assert.equal(f.call('owner','getMarketListing',{id}).item.status,'open');});
 test('a claimed safety case blocks closure, hides public entry without losing handover, and requires independent appeal reviewer',()=>{
@@ -58,7 +65,7 @@ test('rematching does not reveal the previous applicants private agreement to th
  assert.match(JSON.stringify(previous.agreementHistory),/ALICE_PRIVATE_AGREEMENT/);
  assert.doesNotMatch(JSON.stringify(previous),/BOB_PRIVATE_CONDITIONS|BOB_PRIVATE_AGREEMENT/);
  assert.equal(previous.agreement,undefined);assert.equal(previous.handover,undefined);assert.equal(previous.followups,undefined);
- for(const who of ['viewer','admin'])assert.doesNotMatch(JSON.stringify(f.call(who,'getMarketListing',{id})),/PRIVATE_AGREEMENT|PRIVATE_CONDITIONS/);
+ assert.throws(()=>f.call('viewer','getMarketListing',{id}),{code:'NOT_FOUND'});assert.doesNotMatch(JSON.stringify(f.call('admin','getMarketListing',{id})),/PRIVATE_AGREEMENT|PRIVATE_CONDITIONS/);
  assert.match(JSON.stringify(f.call('owner','getMarketListing',{id})),/ALICE_PRIVATE_AGREEMENT/);
 });
 test('previously unselected applicant can actively reapply after a match is cancelled',()=>{
@@ -88,7 +95,17 @@ for(const blockKey of ['owner__alice','alice__owner'])test('blocking '+blockKey+
  f.call('alice','respondAdoptionInvitation',{id,accepted:false});assert.equal(f.call('owner','getMarketListing',{id}).item.status,'open');
 });
 
-test('adoption no longer requires a pet category or redundant description',()=>{
+test('adoption breed survives public detail, editing and agreement snapshots with validation',()=>{
+ const f=fixture(),id=f.create('owner',{petType:'dog',adoptionDetails:{...details,breed:' 柯基 '}});
+ assert.equal(f.call('owner','getMarketListing',{id}).item.adoptionDetails.breed,'柯基');
+ f.call('admin','reviewMarketListing',{id,decision:'approved',confirmed:true,checks:{source:true,pet:true,health:true,free:true,privacy:true}});
+ const publicItem=f.call('bob','getMarketListing',{id}).item;assert.equal(publicItem.adoptionDetails.breed,'柯基');assert.equal(publicItem.petType,'dog');assert.equal(publicItem.adoptionDetails.sourceEvidence,undefined);
+ f.match(id);const agreement=f.call('owner','prepareAdoptionAgreement',{id,note:'双方当面核对宠物身份并免费交接',requestId:'breed-agreement'}).item.agreement;
+ assert.equal(agreement.pet.details.breed,'柯基');assert.equal(agreement.pet.petType,'dog');
+ assert.match(require('../miniprogram/market/adoption-view').agreementText(agreement),/品种：柯基/);
+ const invalid=fixture();assert.throws(()=>invalid.create('owner',{adoptionDetails:{...details,breed:'犬'.repeat(41)}}),{code:'INVALID_INPUT'});
+});
+test('older adoption data remains compatible without pet category or redundant description',()=>{
  const f=fixture(),id=f.create('owner',{petType:undefined,description:undefined});const item=f.call('owner','getMarketListing',{id}).item;
  assert.equal(item.petType,'');assert.equal(item.description,'');
 });
@@ -183,5 +200,39 @@ test('missing or stale followup schedules recover from actual handover time and 
   assert.throws(()=>f.call('alice','recordAdoptionFollowup',{id,day:3,note:'尚未到回访时间',wellbeing:'well',photoTickets:['early-photo'],requestId:'early-followup'}),{code:'TOO_EARLY'});
   f.setTime(START+30*DAY);const item=f.call('alice','getMarketListing',{id}).item;assert.deepEqual(item.followupSchedule.map(s=>s.day),[3,7,15,30]);assert.equal(item.followupSchedule[0].dueAt,START+3*DAY);assert.equal(f.call('alice','listMarketTasks').items.length,4);
   f.completePhotos(id);assert.equal(f.call('alice','listMarketTasks').items.length,0);assert.equal(f.call('owner','getMarketListing',{id}).item.canFinalize,true);
+ }
+});
+
+test('expanded adoption species survive persistence, public display and agreement snapshots',()=>{
+ const kinds={rabbit:'兔子',hamster:'仓鼠',guinea_pig:'豚鼠',bird:'鸟类',fish:'鱼类',turtle:'龟类',other:'其他宠物'};
+ const view=require('../miniprogram/services/market-view'),av=require('../miniprogram/market/adoption-view');
+ for(const [petType,label] of Object.entries(kinds)){
+  const f=fixture(),id=f.create('owner',{petType});
+  f.call('admin','reviewMarketListing',{id,decision:'approved',confirmed:true,checks:{source:true,pet:true,health:true,free:true,privacy:true}});
+  const item=f.call('viewer','getMarketListing',{id}).item;assert.equal(item.petType,petType);assert.equal(view.decorate(item).petText,label);
+  f.match(id);const agreement=f.call('owner','prepareAdoptionAgreement',{id,note:'双方当面核对宠物身份并免费交接',requestId:'species-agreement'}).item.agreement;
+  assert.equal(agreement.pet.petType,petType);assert.ok(av.agreementText(agreement).includes('种类：'+label));
+ }
+ assert.throws(()=>fixture().create('owner',{petType:'invalid-species'}),{code:'INVALID_INPUT'});
+});
+
+
+test('adjusting followup is saved and displayed distinctly without changing the completion rules',()=>{
+ const f=fixture(),id=f.publish();f.handover(id);f.setTime(START+3*DAY);f.photo('alice','adjusting-photo');
+ f.call('alice','recordAdoptionFollowup',{id,day:3,note:'吃喝正常，仍在适应新环境',wellbeing:'adjusting',photoTickets:['adjusting-photo'],requestId:'adjusting-followup'});
+ const item=f.call('owner','getMarketListing',{id}).item;
+ assert.equal(item.followups[0].wellbeing,'adjusting');assert.equal(item.followupSchedule[0].photoComplete,true);assert.equal(item.canFinalize,false);
+ const view=require('../miniprogram/market/adoption-view').adoptionView(item);assert.equal(view.followups[0].stateText,'仍在适应');
+ assert.throws(()=>f.call('alice','recordAdoptionFollowup',{id,day:0,note:'未知状态不可保存',wellbeing:'invalid',requestId:'invalid-followup'}),{code:'INVALID_INPUT'});
+});
+
+test('scheduled followups accept 1–3 photos and reject zero or more than three',()=>{
+ for(const count of [0,1,2,3,4]){
+  const f=fixture(),id=f.publish();f.handover(id);f.setTime(START+3*DAY);
+  const photoTickets=Array.from({length:count},(_,i)=>'visit-photo-'+i);
+  for(const ticket of photoTickets)f.photo('alice',ticket);
+  const save=()=>f.call('alice','recordAdoptionFollowup',{id,day:3,wellbeing:'well',photoTickets,requestId:'visit-count-'+count});
+  if(count===0||count===4){assert.throws(save,{code:'INVALID_INPUT'});assert.equal(f.call('alice','getMarketListing',{id}).item.followups.length,0);}
+  else{save();assert.equal(f.call('alice','getMarketListing',{id}).item.followups[0].photos.length,count);}
  }
 });

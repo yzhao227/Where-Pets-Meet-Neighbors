@@ -50,16 +50,16 @@ function update(f, id, fields) {
  const old=f.state.petFriendCards.find(x=>x.ownerId===id);
  return f.call(id,'savePetFriendCard',{...old,...fields,expectedRevision:old.revision});
 }
-test('friend preferences are mutual; unknown size cannot satisfy a specific preference',()=>{
+test('basic friend type preferences stay mutual while saved size preferences do not restrict candidates',()=>{
  const f=fixture();for(const id of ['a','b','c'])f.enable(id);
  f.state.users[2].pets[0].type='cat';
  update(f,'a',{friendTypes:['dog'],friendSizes:['small'],friendEnergies:[]});
  assert.deepEqual(f.hub('a').items.map(x=>x.ownerId),['b']);
  update(f,'b',{friendTypes:['cat']});assert.equal(f.hub('a').items.length,0);
- update(f,'b',{friendTypes:[],size:'unknown'});assert.equal(f.hub('a').items.length,0);
+ update(f,'b',{friendTypes:[],size:'unknown'});assert.equal(f.hub('a').items.length,1);
  update(f,'a',{friendTypes:[],friendSizes:[]});assert.equal(f.hub('a').items.length,2);
 });
-test('public area ranks before meeting and energy; available times do not affect ranking',()=>{
+test('public area ranks before meeting; available times do not affect ranking',()=>{
  const f=fixture();for(const id of ['a','b','c'])f.enable(id);
  update(f,'b',{city:'上海市',district:'闵行',energy:'medium',meeting:'outdoor',availableTimes:['weekend-afternoon']});
  update(f,'c',{district:'徐汇区',energy:'high',meeting:'online',availableTimes:['weekday-morning']});
@@ -112,4 +112,23 @@ test('sex preferences remain mutual while retired age preferences no longer rest
  const saved=pref.validate({friendSexes:['male','female']},{},fail);
  assert.deepEqual(pref.validate({},saved,fail),saved);
  assert.deepEqual(pref.validate({friendSexes:[]},saved,fail).friendSexes,[]);
+});
+
+test('basic recommendations ignore advanced preferences and stale advanced filters without losing saved data',()=>{
+ const f=fixture();for(const id of ['a','b','c'])f.enable(id);
+ update(f,'a',{friendSizes:['large'],friendEnergies:['high']});
+ update(f,'b',{friendSizes:['large'],friendEnergies:['low'],size:'unknown',energy:'low'});
+ f.state.users[1].pets[0].breed='品种乙';f.state.users[2].pets[0].breed='品种丙';
+ const h=f.call('a','getPetFriendHub',{petId:'pet-a',filters:{breed:'不匹配',size:'large',energy:'high'}});
+ assert.deepEqual(h.items.map(x=>x.ownerId),['b','c']);
+ assert.deepEqual(h.own.friendSizes,['large']);assert.deepEqual(h.items[0].friendEnergies,['low']);
+ assert.equal(h.items[0].size,'unknown');assert.equal(h.items[0].breed,'品种乙');
+ assert.equal(f.vote('a','b').matched,false);assert.equal(f.vote('b','a').matched,true);
+});
+test('breed size and energy neither reorder ordinary recommendations nor generate recommendation reasons',()=>{
+ const pref=require('../miniprogram/data/pet-friend-preferences');
+ const from={ownerId:'me',petId:'me',breed:'品种甲',size:'small',energy:'medium'};
+ const cards=[{ownerId:'b',petId:'b',breed:'品种乙',size:'large',energy:'high'},{ownerId:'c',petId:'c',breed:'品种甲',size:'small',energy:'medium'}];
+ assert.deepEqual(pref.recommend(from,cards).map(x=>x.ownerId),['b','c']);
+ assert.ok(pref.recommend(from,cards).every(x=>x.recommendationReason===''));
 });

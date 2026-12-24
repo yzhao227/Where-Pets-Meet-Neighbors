@@ -36,7 +36,7 @@
     <view class="{{friendship.trial ? 'pf-trial-footer' : ''}}">
     <button wx:if="{{friendship.trial}}" class="pf-trial-join" bindtap="friendshipJoinFromTrial" disabled="{{friendship.busy}}">添加我的宠物 ›</button>
     <view wx:if="{{friendship.trial}}" class="pf-trial-controls"><button bindtap="friendshipStartTrial" disabled="{{friendship.busy}}">再体验一次</button><button bindtap="friendshipExitTrial" disabled="{{friendship.busy}}">退出体验</button></view>
-    <text class="pf-swipe-hint">{{friendship.trial ? '示例体验 · 左滑跳过 · 右滑想认识' : '左滑跳过 · 右滑想认识 · 双方愿意再聊天'}}</text>
+    <text wx:if="{{!friendship.trial}}" class="pf-swipe-hint">左滑跳过 · 右滑想认识 · 双方愿意再聊天</text>
     </view>
   </block>
 </view>

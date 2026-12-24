@@ -111,3 +111,25 @@ test('short catalogues do not grow merely to allocate a string pool and unusual 
   assert.doesNotMatch(emptySource, /const S=/);
   assert.deepEqual(plain(evaluate(emptySource).exports), { CURATED_POSTS: [], CATALOG_VERSION: 'v' });
 });
+
+test('distinct source URLs share repeated fragments without changing URLs or interpreting their contents', () => {
+  const posts = Array.from({ length: 80 }, (_, i) => ({
+    id: 'url-' + i,
+    images: ['https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/pet-' + i + '.jpg/960px-pet-' + i + '.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail'],
+    source: { url: 'https://commons.wikimedia.org/wiki/File:pet-' + i + '.jpg' },
+    unusual: 'https://commons.wikimedia.org/wiki/File:pet-"\\\n🐾' + i + '.jpg; globalThis.injected = true;'
+  }));
+  const source = serializeCatalog(posts, 'url-fragments');
+  const result = evaluate(source);
+  assert.deepEqual(plain(result.exports.CURATED_POSTS), posts);
+  assert.equal(result.context.injected, undefined);
+  assert.ok(Buffer.byteLength(source) < Buffer.byteLength(JSON.stringify(posts)) * 0.7, 'unique URLs also benefit from shared fragments');
+  assert.equal(source, serializeCatalog(posts, 'url-fragments'));
+  assert.doesNotMatch(source, /(?:JSON\.parse|decodeURIComponent|eval\(|atob\(|require\()/, 'the device only evaluates ordinary literals and concatenation');
+});
+
+test('the 360-post catalogue keeps package headroom without dropping attribution or changing its version', () => {
+  const source = serializeCatalog(catalogue.CURATED_POSTS, catalogue.CATALOG_VERSION);
+  assert.ok(Buffer.byteLength(source) < 380000, 'catalogue serialization must remain below the package budget');
+  assert.deepEqual(plain(evaluate(source).exports), plain(catalogue));
+});

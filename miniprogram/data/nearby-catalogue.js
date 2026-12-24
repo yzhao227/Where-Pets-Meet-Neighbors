@@ -118,6 +118,7 @@ const november25Places = require('./nearby-places-20261125');
 const november26Places = require('./nearby-places-20261126');
 const november26Events = require('./nearby-events-20261126');
 const december08Events = require('./nearby-events-20261208');
+const december21Places = require('./nearby-places-20261221');
 const guides = require('./nearby-guides');
 const enrichment = require('./nearby-enrichment');
 const newEnrichment = require('./nearby-enrichment-20260930');
@@ -136,8 +137,8 @@ const baseAreas = {
   // The historical race required points, not a verified cash ticket price.
   'event-weijing-spartan-2026': { district: '闵行区', playTags: ['social'], petPlayTags: ['agility'], feeType: 'unknown' }
 };
-const allRecords = records.concat(placeExtras, newPlaces, eventExtras, newEvents, octoberEvents, turtleExpo, acePetZone, miaoshengMuseum, britishLibraryCats, petFashionWeek, adoptionSpace, petfair2027, maoqiuPark, kunxiuCarnival, october19Events, october21Events, october27Places, october30Places, november12Places, november13Events, november17Events, november20Events, november25Places, november26Places, november26Events, december08Events).map(record => ({
+const allRecords = records.concat(placeExtras, newPlaces, eventExtras, newEvents, octoberEvents, turtleExpo, acePetZone, miaoshengMuseum, britishLibraryCats, petFashionWeek, adoptionSpace, petfair2027, maoqiuPark, kunxiuCarnival, october19Events, october21Events, october27Places, october30Places, november12Places, november13Events, november17Events, november20Events, november25Places, november26Places, november26Events, december08Events, december21Places).map(record => ({
   ...record, ...(baseAreas[record.id] || {}), ...(enrichment[record.id] || {}), ...(newEnrichment[record.id] || {})
 })).map(withSourcePhoto);
 
-module.exports = { records: allRecords, guides, region, checkedAt: '2026-12-08' };
+module.exports = { records: allRecords, guides, region, checkedAt: '2026-12-21' };

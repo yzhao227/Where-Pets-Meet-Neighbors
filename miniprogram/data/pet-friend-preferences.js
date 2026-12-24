@@ -8,6 +8,12 @@ const GROUPS = [
  {key:'friendEnergies',label:'朋友活跃程度',choices:[['low','悠闲型'],['medium','适中'],['high','活力满满']]},
  {key:'availableTimes',label:'常用时间',choices:[['weekday-morning','平日上午'],['weekday-afternoon','平日下午'],['weekday-evening','平日晚上'],['weekend-morning','周末上午'],['weekend-afternoon','周末下午'],['weekend-evening','周末晚上']]}
 ];
+// Advanced preferences remain stored for future membership support, but are inactive today.
+const BASIC_GROUPS = GROUPS.filter(group=>!['friendSizes','friendEnergies'].includes(group.key));
+const FILTER_KEYS = ['district','type','age','meeting'];
+function basicFilters(value = {}) {
+ return Object.fromEntries(FILTER_KEYS.filter(key=>value[key]).map(key=>[key,value[key]]));
+}
 function defaults(value = {}) {
  const result = {socialStyle:value.socialStyle || 'unknown'};
  for (const group of GROUPS) result[group.key] = (value[group.key] || []).slice();
@@ -25,7 +31,7 @@ function validate(input, old, fail) {
  return result;
 }
 function accepts(a, b) {
- return [['friendTypes','type'],['friendSexes','sex'],['friendSizes','size'],['friendEnergies','energy']].every(([key,field])=>!a[key]?.length || a[key].includes(b[field]));
+ return [['friendTypes','type'],['friendSexes','sex']].every(([key,field])=>!a[key]?.length || a[key].includes(b[field]));
 }
 const mutual = (a,b) => accepts(a,b) && accepts(b,a);
 const areaText = value => String(value || '').trim().replace(/\s/g,'');
@@ -36,14 +42,12 @@ function areaRank(a,b) {
  return district(a.district) && district(a.district)===district(b.district) ? 2 : 1;
 }
 function rank(a,b) {
- const energy=['low','medium','high'],left=energy.indexOf(a.energy),right=energy.indexOf(b.energy);
- return [areaRank(a,b),Number(!!a.meeting && a.meeting===b.meeting),left<0||right<0?-1:2-Math.abs(left-right)];
+ return [areaRank(a,b),Number(!!a.meeting && a.meeting===b.meeting)];
 }
 function reason(a,b) {
  const clues=[],area=areaRank(a,b);
  if(area===2)clues.push('公开活动片区相同');else if(area===1)clues.push('同城小伙伴');
  if(a.meeting===b.meeting && a.meeting)clues.push(a.meeting==='outdoor'?'都想一起出门':'都想先在线认识');
- if(!clues.length && a.energy===b.energy && a.energy)clues.push('活跃程度相近');
  return clues.join(' · ');
 }
 function recommend(from, items) {
@@ -52,4 +56,4 @@ function recommend(from, items) {
   return (a.card.ownerId+'\0'+a.card.petId).localeCompare(b.card.ownerId+'\0'+b.card.petId);
  }).map(({card})=>({...card,recommendationReason:reason(from,card)}));
 }
-module.exports={SOCIAL,GROUPS,defaults,validate,mutual,recommend};
+module.exports={SOCIAL,GROUPS,BASIC_GROUPS,FILTER_KEYS,basicFilters,defaults,validate,mutual,recommend};

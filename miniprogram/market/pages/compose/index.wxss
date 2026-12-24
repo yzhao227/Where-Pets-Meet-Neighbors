@@ -9,3 +9,14 @@
 .care-safety .label{margin-top:24rpx}.care-note{min-height:140rpx;height:140rpx}.care-safety .market-record{padding:20rpx 0}.care-safety .market-check{text-align:left}
 
 .market-form .label-optional,.market-form .label-optional .muted{color:#858B94;font-weight:400}.market-form .btn-optional{color:#858B94;background:#F5F5F4}
+
+.adoption-document-summary{font-size:25rpx;line-height:1.8;color:#6A717B;margin-top:12rpx;}
+button.adoption-document-toggle{display:flex;align-items:center;gap:10rpx;min-height:88rpx;padding:16rpx 0;margin:0;font-size:25rpx;font-weight:500;text-align:left;color:#B84735;background:transparent;}
+.adoption-document-full{padding:20rpx 22rpx;background:#FAF8F5;border-radius:16rpx;margin:0 0 12rpx;}
+.adoption-document-full .market-body{margin-top:0;}
+
+.market-photo-item{width:calc((100% - 28rpx)/3)}.market-photo-item button.market-photo-button{width:100%;margin:0}button.market-photo-remove{min-height:88rpx;line-height:88rpx;margin:8rpx 0 0;padding:0 12rpx;background:#FFF5EF;color:#B84735;font-size:24rpx;border-radius:12rpx}.market-photo-item button.market-photo-remove{width:100%}button.market-photo-remove::after{border:0}.market-photo-issue{display:flex;align-items:center;gap:16rpx}.market-photo-issue .market-note{flex:1}.market-photo-issue .market-photo-remove{min-width:100rpx;margin:0}
+
+.market-form button.adoption-prefill,.market-detail button.adoption-prefill{width:auto;min-height:72rpx;margin:0;padding:12rpx 18rpx;font-size:24rpx;line-height:1.5;color:#B84735;background:#FFF5EF;border-radius:12rpx;flex-shrink:0}
+
+.care-document-summary{font-size:25rpx;line-height:1.8;color:#6A717B;margin-top:12rpx}.care-document-full{padding:20rpx;background:#FAF8F5;border-radius:16rpx}.care-document-full .market-body{margin-top:0}button.care-document-toggle{display:flex;min-height:88rpx;padding:16rpx 0;margin:0;font-size:25rpx;text-align:left;color:#B84735;background:transparent}

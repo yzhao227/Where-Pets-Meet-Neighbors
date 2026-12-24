@@ -4,7 +4,7 @@
 
 ## 数据库
 
-`database.schema.json` 是 20 个集合、索引和拒绝客户端直接读写规则的统一清单。`cloudfunctions/setup/schema.json` 必须与它一致，项目检查会发现不同步。字段方向使用可读的 `asc/desc`；清单不是微信控制台的直接导入格式。
+`database.schema.json` 是集合、索引和拒绝客户端直接读写规则的统一清单（2026-12-24核对为33个集合）。`cloudfunctions/setup/schema.json` 必须与它一致，项目检查会发现不同步。字段方向使用可读的 `asc/desc`；清单不是微信控制台的直接导入格式。
 
 `setup` 云函数提供 `inspect/createMissing`：只能通过服务端密钥调用，只检查或创建清单中的空集合，不写用户资料，不自动声明数据库权限已经配置完成。创建结束后，仍须在微信云开发控制台为每个集合设置 `{"read":false,"write":false}`、建立清单索引并实际验证拒绝访问。随后才可为业务函数设置 `DATABASE_RULES_CONFIRMED=true`。
 

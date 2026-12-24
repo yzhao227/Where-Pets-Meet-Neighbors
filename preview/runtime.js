@@ -201,7 +201,7 @@
       stack=[page];
     }else{page=makePage(route,query);stack.push(page);}
     current=page;updateLocation();render();
-    if(!page.__loaded){page.__loaded=true;invoke(page,'onLoad',query);}
+    if(!page.__loaded){page.__loaded=true;page.__loadingTask=invoke(page,'onLoad',query);}
     invoke(page,'onShow');
     // Match WeChat's first-render lifecycle. Media controllers must not start
     // native playback before both this event and their source view commit.
@@ -373,7 +373,7 @@
     }
     if(native==='picker'){
       el.classList.add('mp-picker');renderChildren(node.childNodes,el,scope,page,path);
-      const mode=node.getAttribute('mode')||'selector';const control=document.createElement(mode==='date'||mode==='time'?'input':'select');control.className='mp-picker-control';control.dataset.previewKey=path+'-picker';
+      const mode=interpolate(node.getAttribute('mode')||'selector',scope);const control=document.createElement(mode==='date'||mode==='time'?'input':'select');control.className='mp-picker-control';control.dataset.previewKey=path+'-picker';
       if(mode==='date'||mode==='time'){
         control.type=mode;control.value=String(interpolate(node.getAttribute('value')||'',scope)||'');const start=node.getAttribute('start'),end=node.getAttribute('end');if(start)control.min=interpolate(start,scope);if(end)control.max=interpolate(end,scope);
         // Keep the native input and its calendar icon visible as a fallback;

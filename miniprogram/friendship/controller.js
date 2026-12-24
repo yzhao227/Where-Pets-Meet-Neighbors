@@ -12,7 +12,7 @@ const options = {
 };
 const labels = {socialStyle:'与其他宠物相处',size:'体型',energy:'活跃程度',meeting:'相处方式',type:'宠物种类',age:'年龄',district:'公开区域'};
 const petIdentity = card => [pets.SEXES.find(x=>x.id===card.sex)?.name || '性别未填写',pets.NEUTER_STATES.find(x=>x.id===card.neuter)?.name || '绝育情况未填写'].join(' · ');
-const decorate = card => ({...card,identityLabel:petIdentity(card),socialLabel:preferences.SOCIAL.find(x=>x[0]===card.socialStyle&&x[0]!=='unknown')?.[1]||'尚未填写',preferenceDetails:preferences.GROUPS.map(group=>({key:group.key,label:group.label,value:group.choices.filter(x=>(card[group.key]||[]).includes(x[0])).map(x=>x[1]).join('、')||(group.key==='availableTimes'?'暂未填写':'不限')})),typeLabel:(options.type.find(x=>x[0]===card.type)||['','宠物'])[1],meetingLabel:(options.meeting.find(x=>x[0]===card.meeting)||['',''])[1]});
+const decorate = card => ({...card,identityLabel:petIdentity(card),socialLabel:preferences.SOCIAL.find(x=>x[0]===card.socialStyle&&x[0]!=='unknown')?.[1]||'尚未填写',preferenceDetails:preferences.BASIC_GROUPS.map(group=>({key:group.key,label:group.label,value:group.choices.filter(x=>(card[group.key]||[]).includes(x[0])).map(x=>x[1]).join('、')||(group.key==='availableTimes'?'暂未填写':'不限')})),typeLabel:(options.type.find(x=>x[0]===card.type)||['','宠物'])[1],meetingLabel:(options.meeting.find(x=>x[0]===card.meeting)||['',''])[1]});
 module.exports = {
   data: {imageReady:false,preloadPhotos:[],canTrial:true,trial:false,trialLikes:0,detailCard:null,trialFriendDetails:false,daily:null,dailySummary:'',emptyTitle:'',emptyNote:'',loading:true,busy:false,error:'',pets:[],selectedPetId:'',own:null,items:[],card:null,matches:[],filters:{},filterCount:0,sheet:'',swipeChoice:'',dragX:0,dragAngle:0,dragLabel:'',imageFailed:false,matched:null},
   onShow() { this._hidden=false; return this.refresh(); },
@@ -39,7 +39,8 @@ module.exports = {
   async refresh() {
     if(this.data.trial)return;
     const epoch=this._epoch=(this._epoch||0)+1; this._gesture=null;
-    s.safe(this,{preloadPhotos:require('./trial').peek().slice(0,2).map(card=>card.photo),loading:true,error:'',swipeChoice:'',dragX:0,dragAngle:0,dragLabel:''});
+    const filters=preferences.basicFilters(this.data.filters);
+    s.safe(this,{filters,filterCount:Object.keys(filters).length,preloadPhotos:require('./trial').peek().slice(0,2).map(card=>card.photo),loading:true,error:'',swipeChoice:'',dragX:0,dragAngle:0,dragLabel:''});
     try {
       const boot=await s.api.call('bootstrap');
       if(!this.alive(epoch))return;
@@ -79,15 +80,15 @@ module.exports = {
   },
   updateGroups(){
     const filter=this.data.sheet==='filters',values=filter?this.data.filterDraft:this.data.draft;
-    const keys=filter?['district','type','size','age','energy','meeting']:['size','energy','meeting','socialStyle'];
-    s.safe(this,{groups:keys.map(key=>({key,label:labels[key],choices:(filter?[['','不限']]:[]).concat(key==='district'?(this.data.districts||[]).map(x=>[x,x]):options[key]).map(([value,label])=>({value,label,selected:(values[key]||'')===value}))})),preferenceGroups:filter?[]:preferences.GROUPS.map(group=>({...group,choices:[['',group.key==='availableTimes'?'暂不填写':'不限']].concat(group.choices).map(([value,label])=>({value,label,selected:value?(values[group.key]||[]).includes(value):!(values[group.key]||[]).length}))})),traits:TRAITS.map(label=>({label,selected:(values.traits||[]).includes(label)}))});
+    const keys=filter?preferences.FILTER_KEYS:['size','energy','meeting','socialStyle'];
+    s.safe(this,{groups:keys.map(key=>({key,label:labels[key],choices:(filter?[['','不限']]:[]).concat(key==='district'?(this.data.districts||[]).map(x=>[x,x]):options[key]).map(([value,label])=>({value,label,selected:(values[key]||'')===value}))})),preferenceGroups:filter?[]:preferences.BASIC_GROUPS.map(group=>({...group,choices:[['',group.key==='availableTimes'?'暂不填写':'不限']].concat(group.choices).map(([value,label])=>({value,label,selected:value?(values[group.key]||[]).includes(value):!(values[group.key]||[]).length}))})),traits:TRAITS.map(label=>({label,selected:(values.traits||[]).includes(label)}))});
   },
   changeField(e){if(this.data.busy)return;const key=e.currentTarget.dataset.key;if(!['city','district','note'].includes(key))return;s.safe(this,{draft:{...this.data.draft,[key]:e.detail.value}});},
   toggleEnabled(){if(!this.data.busy)s.safe(this,{draft:{...this.data.draft,enabled:!this.data.draft.enabled}});},
   pickOption(e){if(this.data.busy)return;const {key,value}=e.currentTarget.dataset;const field=this.data.sheet==='filters'?'filterDraft':'draft';s.safe(this,{[field]:{...this.data[field],[key]:value}});this.updateGroups();},
   pickPreference(e){
     if(this.data.busy||this.data.sheet!=='settings')return;
-    const {key,value}=e.currentTarget.dataset,group=preferences.GROUPS.find(x=>x.key===key);
+    const {key,value}=e.currentTarget.dataset,group=preferences.BASIC_GROUPS.find(x=>x.key===key);
     if(!group||value&&!group.choices.some(x=>x[0]===value))return;
     let selected=(this.data.draft[key]||[]).slice();
     selected=!value?[]:selected.includes(value)?selected.filter(x=>x!==value):selected.concat(value);
@@ -97,8 +98,8 @@ module.exports = {
   submitSheet(){return this.data.sheet==='settings'?this.saveSettings():this.applyFilters();},
   saveSettings(){if(this.data.trial)return;return s.action(this,async()=>{const epoch=this._epoch;await s.api.call('savePetFriendCard',{...this.data.draft,petId:this.data.selectedPetId,expectedRevision:this.data.draft.revision});if(!this.alive(epoch))return;s.safe(this,{sheet:''});await this.refresh();});},
   showFilters(){
-    if(this.data.trial)return;if(this.data.busy||this.data.loading)return;s.safe(this,{sheet:'filters',filterDraft:{...this.data.filters}});this.updateGroups();},
-  applyFilters(){if(this.data.busy)return;const filters={...this.data.filterDraft};s.safe(this,{filters,filterCount:Object.values(filters).filter(Boolean).length,sheet:''});return this.refresh();},
+    if(this.data.trial)return;if(this.data.busy||this.data.loading)return;s.safe(this,{sheet:'filters',filterDraft:preferences.basicFilters(this.data.filters)});this.updateGroups();},
+  applyFilters(){if(this.data.busy)return;const filters=preferences.basicFilters(this.data.filterDraft);s.safe(this,{filters,filterCount:Object.values(filters).filter(Boolean).length,sheet:''});return this.refresh();},
   resetFilters(){if(this.data.busy)return;s.safe(this,{filterDraft:{}});this.updateGroups();},
   closeSheet(){if(!this.data.busy)s.safe(this,{sheet:'',matched:null});},
   noop(){},

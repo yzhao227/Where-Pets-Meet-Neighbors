@@ -74,6 +74,7 @@
       "pages": [
         "pages/compose/index",
         "pages/detail/index",
+        "pages/apply/index",
         "pages/mine/index",
         "pages/manage/index"
       ]

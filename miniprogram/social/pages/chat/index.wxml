@@ -7,7 +7,6 @@
     <scroll-view scroll-y class="members-scroll" style="height: {{members.length > 5 ? '220rpx' : '110rpx'}}"><view class="members-list"><view wx:for="{{members}}" wx:key="id" class="member-card"><image wx:if="{{item.avatarUrl}}" class="member-avatar" src="{{item.avatarUrl}}" mode="aspectFill" binderror="imageFailed" data-id="{{item.id}}" data-src="{{item.avatarUrl}}"/><view wx:else class="member-avatar avatar-fallback">{{item.initial}}</view><view class="member-name">{{item.nickname}}</view></view></view></scroll-view>
     <button wx:if="{{conversation.kind === 'group'}}" class="leave-button" bindtap="leaveGroup" disabled="{{busy}}">退出群聊</button>
   </view>
-  <view wx:if="{{mode === 'demo'}}" class="local-note">本机体验 · 聊天记录仅保存在当前设备</view>
   <view wx:if="{{syncError || readError}}" class="sync-note"><text>{{syncError || readError}}</text><button bindtap="refresh">重试</button></view>
   <view wx:if="{{loading}}" class="loading">正在读取聊天记录…</view>
   <view wx:elif="{{error}}" class="error-box"><text>{{error}}</text><button class="btn btn-secondary" bindtap="refresh">重新加载</button></view>

@@ -200,3 +200,13 @@ test('an earlier preload cannot expose a new image; refreshing the same loaded c
  await p.like();assert.equal(p.data.imageReady,false);
  p.imageLoaded({currentTarget:{dataset:{photo:next}}});assert.equal(p.data.imageReady,true);
 });
+
+test('ordinary filters hide advanced fields and discard stale selections while preserving pet attributes',async()=>{
+ const f=fixture(),p=f.page;await p.onShow();
+ p.data.filters={type:'dog',breed:'柯基',size:'large',energy:'high'};
+ p.showFilters();assert.deepEqual(Array.from(p.data.groups,x=>x.key),['district','type','age','meeting']);
+ await p.applyFilters();assert.equal(p.data.filterCount,1);
+ assert.deepEqual(JSON.parse(JSON.stringify(f.calls.filter(x=>x.action==='getPetFriendHub').at(-1).payload.filters)),{type:'dog'});
+ p.showSettings();assert.ok(p.data.groups.some(x=>x.key==='size'));assert.ok(p.data.groups.some(x=>x.key==='energy'));
+ assert.ok(p.data.preferenceGroups.every(x=>!['friendSizes','friendEnergies'].includes(x.key)));
+});

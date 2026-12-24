@@ -161,6 +161,11 @@ function createService({ repository: repo, now = Date.now, randomId = () => cryp
   });
   async function marketMedia(result, committed = false) {
     const rows = result.item ? [result.item] : result.items || [];
+    // Only enrich applications already projected for an authorized viewer.
+    for(const row of rows)if(row.kind==='adoption')for(const application of row.applications||[]){
+      const applicant=await repo.get('users',application.userId);
+      application.displayName=applicant&&applicant.status==='active'?publicAuthor(applicant).nickname:'';
+    }
     const files = rows.flatMap(row => marketDomain.adoptionMedia(row));
     if (!files.length) return result;
     try { const resolve = await postMedia(files); rows.forEach(row => { row.photos = (row.photos || []).map(resolve);for(const k of Object.keys(row.medicalPhotos||{}))row.medicalPhotos[k]=row.medicalPhotos[k].map(resolve);for(const entry of row.followups||[])entry.photos=(entry.photos||[]).map(resolve);for(const a of [...(row.applications||[]),row.myApplication].filter(Boolean))if(a.portraitPhoto)a.portraitPhoto=resolve(a.portraitPhoto); }); }
@@ -554,7 +559,16 @@ function createService({ repository: repo, now = Date.now, randomId = () => cryp
       const result = await repo.transaction(async tx=>{
         await (marketDomain.VERIFIED.includes(action)?requireVerifiedUser(tx,ctx.userId,ctx.lifecycleId):requireUser(tx,ctx.userId,ctx.lifecycleId));
         if(action==='selectMarketApplicant')await requireUser(tx,payload.applicantId);
-        return marketRun(marketEngine.execute(action,payload,ctx),tx);
+        const informsApplicant=['selectMarketApplicant','rejectMarketApplicant'].includes(action);
+        const before=informsApplicant?await tx.get('market_listings',payload.id):null;
+        const previousStatus=before&&before.kind==='adoption'&&(before.applications.find(a=>a.userId===payload.applicantId)||{}).status;
+        const response=await marketRun(marketEngine.execute(action,payload,ctx),tx);
+        // Commit decisions and notices together. Retries preserve read state.
+        if(previousStatus==='pending'){
+          if(action==='selectMarketApplicant')await notify(tx,payload.applicantId,'收到领养邀请','送养人向你发出了「'+before.title+'」的领养邀请。请在48小时内查看并回应；接受后再共同确认领养约定和交接安排。','market',before.id||before._id,ctx.userId,'system');
+          else await notify(tx,payload.applicantId,'领养申请结果','感谢你申请领养「'+before.title+'」。本次送养人未选择你，你可以继续看看其他待领养宠物。','market',before.id||before._id,ctx.userId,'system');
+        }
+        return response;
       });
       return marketMedia(result, true);
     }])),

@@ -13,13 +13,20 @@ function navigationSize() {
 }
 function decorate(row){const result=m.decorate(row),distance=location.distanceFor(row.point);return {...result,distanceText:distance?'距'+distance.referenceLabel+'直线 '+distance.label:''};}
 s.register({
- data:{statusBarHeight:0,navigationHeight:44,navigationInset:96,loading:true,error:'',busy:false,kind:'adoption',tabs:m.kinds,section:m.kinds[0],items:[],nextCursor:null,moreBusy:false,query:'',city:'',filter:'',searchOpen:false,mode:'',careEnabled:false},
- onLoad(){s.safe(this,navigationSize());return this.refresh();},onResize(){s.safe(this,navigationSize());},onShow(){if(this._loaded)return this.refresh();},onPullDownRefresh(){return this.refresh();},onReachBottom(){return this.loadMore();},
- params(){return {kind:this.data.kind,query:this.data.query,city:this.data.city,...(this.data.kind==='adoption'?{petType:this.data.filter}:this.data.kind==='care'?{serviceType:this.data.filter}:{})};},
+ data:{statusBarHeight:0,navigationHeight:44,navigationInset:96,loading:true,error:'',busy:false,kind:'adoption',tabs:m.kinds,section:m.kinds[0],items:[],nextCursor:null,moreBusy:false,query:'',city:'',filter:'',adoptionStatus:'',adoptionStatuses:m.adoptionStatuses,filterMenu:'',trialUtility:'',petFilterLabel:'全部类型',statusFilterLabel:'全部状态',petFilters:[{id:'',name:'全部类型'},{id:'cat',name:'猫咪'},{id:'dog',name:'狗狗'},{id:'other',name:'其他'}],searchOpen:false,mode:'',careEnabled:false},
+ onLoad(options={}){const section=m.kinds.find(k=>k.id===options.kind)||m.kinds[0];s.safe(this,{...navigationSize(),kind:section.id,section,careTrialAvailable:wx.__preview===true&&wx.__developmentMode===true&&typeof wx.__startCareTrial==='function'&&!wx.__careTrial,trialUtilitiesAvailable:wx.__preview===true&&typeof wx.__openAdoptionUtility==='function',adoptionTrialAvailable:wx.__preview===true&&wx.__developmentMode===true&&typeof wx.__startAdoptionTrial==='function'&&!wx.__adoptionTrial});return this.refresh();},onResize(){s.safe(this,navigationSize());},onShow(){if(this._loaded)return this.refresh();},onPullDownRefresh(){return this.refresh();},onReachBottom(){return this.loadMore();},
+ onHide(){this.closeTrialUtility();},
+ closeTrialUtility(){if(this.data.trialUtilitiesAvailable&&typeof wx.__closeAdoptionUtility==='function')wx.__closeAdoptionUtility();},
+ openTrialUtility(e){const id=e.currentTarget.dataset.id;if(!this.data.trialUtilitiesAvailable||!['outline','feedback'].includes(id))return;s.safe(this,{filterMenu:''});wx.__openAdoptionUtility(id,this);},
+ startCareTrial(){if(this.data.careTrialAvailable)wx.__startCareTrial();},
+ startAdoptionTrial(){if(this.data.adoptionTrialAvailable)wx.__startAdoptionTrial();},
+ params(){return {kind:this.data.kind,query:this.data.query,city:this.data.city,...(this.data.kind==='adoption'?{petType:this.data.filter,adoptionStatus:this.data.adoptionStatus}:this.data.kind==='care'?{serviceType:this.data.filter}:{})};},
  refresh(){const params=this.params();return s.load(this,async()=>{const [result,boot]=await Promise.all([s.api.call('listMarket',params),s.api.call('bootstrap')]);return {items:result.items.map(decorate),nextCursor:result.nextCursor,mode:boot.mode,careEnabled:result.careEnabled};});},
  loadMore(){return s.more(this,{key:'items',request:cursor=>s.api.call('listMarket',{...this.params(),cursor}),decorate});},
- selectTab(e){const section=m.kinds.find(k=>k.id===e.currentTarget.dataset.id);if(!section||section.id===this.data.kind)return;s.safe(this,{kind:section.id,section,filter:'',query:'',items:[]});return this.refresh();},
- filter(e){s.safe(this,{filter:e.currentTarget.dataset.id});return this.refresh();},
+ selectTab(e){const section=m.kinds.find(k=>k.id===e.currentTarget.dataset.id);if(!section||section.id===this.data.kind)return;this.closeTrialUtility();s.safe(this,{kind:section.id,section,filter:'',adoptionStatus:'',filterMenu:'',trialUtility:'',petFilterLabel:'全部类型',statusFilterLabel:'全部状态',query:'',items:[]});return this.refresh();},
+ toggleFilterMenu(e){const id=e.currentTarget.dataset.id;if(this.data.kind!=='adoption'||!['pet','status'].includes(id))return;this.closeTrialUtility();s.safe(this,{filterMenu:this.data.filterMenu===id?'':id});},
+ filter(e){const id=e.currentTarget.dataset.id;s.safe(this,{filter:id,filterMenu:'',trialUtility:'',petFilterLabel:(this.data.petFilters.find(p=>p.id===id)||this.data.petFilters[0]).name});return this.refresh();},
+ selectAdoptionStatus(e){const id=e.currentTarget.dataset.id;if(id&&!m.adoptionStatuses.some(s=>s.id===id))return;s.safe(this,{adoptionStatus:id,filterMenu:'',statusFilterLabel:(m.adoptionStatuses.find(p=>p.id===id)||{name:'全部状态'}).name});return this.refresh();},
  toggleSearch(){s.safe(this,{searchOpen:!this.data.searchOpen});},
  input(e){const key=e.currentTarget.dataset.field;if(['query','city'].includes(key))s.safe(this,{[key]:e.detail.value});},
  search(){return this.refresh();},
@@ -27,5 +34,5 @@ s.register({
  publish(){s.go('/market/pages/compose/index?kind='+this.data.kind);},
  mine(){s.go('/market/pages/mine/index');},
  carer(){s.go('/market/pages/mine/index?carer=1');},
- open(e){s.go('/market/pages/detail/index?id='+encodeURIComponent(e.currentTarget.dataset.id));}
+ open(e){const item=this.data.items.find(row=>row.id===e.currentTarget.dataset.id);if(!item||item.canViewDetail===false)return;s.go('/market/pages/detail/index?id='+encodeURIComponent(item.id));}
 });

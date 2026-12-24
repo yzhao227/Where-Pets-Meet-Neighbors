@@ -11,12 +11,38 @@ function fixture() {
   const store = { get: (t,id) => data[t].get(id) || null, all: (t,f) => [...data[t].values()].filter(r => Object.entries(f).every(([k,v]) => r[k]===v)),
     set: (t,id,r) => data[t].set(id, structuredClone({...r,id})), remove: (t,id) => data[t].delete(id) };
   const engine = createMarketEngine({ now: () => 1800000000000, careEnabled: true });
-  const call = (who, action, p = {}) => { const backup = structuredClone(data); try {if(['createMarketListing','updateAdoptionListing','applyMarket'].includes(action)&&p.consentVersion===undefined&&(p.kind==='adoption'||(data.market_listings.get(p.id)||{}).kind==='adoption'))p={...p,consentVersion:require('../miniprogram/services/adoption-engine').CONSENT_VERSION}; if(action==='createMarketListing'&&p.kind==='adoption'){p={...p,adoptionDetails};if(!p.photoTickets){const ticket='test-'+p.requestId;data.uploads.set(ticket,{userId:who,status:'complete',fileId:'test://'+ticket});p.photoTickets=[ticket];}}if(action==='reviewMarketListing')p={...p,checks};if(action==='applyMarket'){const ticket='portrait-'+who;if(!data.uploads.has(ticket))data.uploads.set(ticket,{userId:who,status:'complete',fileId:'test://'+ticket});p={...p,conditions,portraitTicket:ticket};}return driveSync(engine.execute(action,p,{userId:who,lifecycleId:'life-'+who,isAdmin:who==='admin',demo:true}),store); } catch(e) { for(const t of Object.keys(data)) data[t]=backup[t]; throw e; } };
+  const call = (who, action, p = {}) => { const backup = structuredClone(data); try {if(p.kind==='care'||(data.market_listings.get(p.id)||{}).kind==='care'){if(action==='createMarketListing')p={accepted:true,consentVersion:require('../miniprogram/services/care-terms').VERSION,...p};if(action==='applyMarket')p={consentVersion:require('../miniprogram/services/care-terms').VERSION,...p};}if(['createMarketListing','updateAdoptionListing','applyMarket'].includes(action)&&p.consentVersion===undefined&&(p.kind==='adoption'||(data.market_listings.get(p.id)||{}).kind==='adoption'))p={...p,consentVersion:require('../miniprogram/services/adoption-engine').CONSENT_VERSION}; if(action==='createMarketListing'&&p.kind==='adoption'){p={...p,adoptionDetails};if(!p.photoTickets){const ticket='test-'+p.requestId;data.uploads.set(ticket,{userId:who,status:'complete',fileId:'test://'+ticket});p.photoTickets=[ticket];}}if(action==='reviewMarketListing')p={...p,checks};if(action==='applyMarket'){const ticket='portrait-'+who;if(!data.uploads.has(ticket))data.uploads.set(ticket,{userId:who,status:'complete',fileId:'test://'+ticket});p={...p,conditions,portraitTicket:ticket};}return driveSync(engine.execute(action,p,{userId:who,lifecycleId:'life-'+who,isAdmin:who==='admin',demo:true}),store); } catch(e) { for(const t of Object.keys(data)) data[t]=backup[t]; throw e; } };
   const handover=id=>{call('alice','respondAdoptionInvitation',{id,accepted:true});let item=call('owner','prepareAdoptionAgreement',{id,note:'测试同城当面交接且不收取任何费用',requestId:'agreement-test'}).item;for(const who of ['owner','alice'])call(who,'confirmAdoptionAgreement',{id,version:item.agreement.version,accepted:true});item=call('owner','prepareAdoptionHandover',{id,occurredAt:1800000000000,note:'测试当面核查资料一致，已经准备交接',requestId:'handover-test'}).item;return item.handover.version;};
  const fields = { kind:'adoption',title:'为小猫找新家',city:'上海',district:'闵行区',description:'亲人活泼，希望有稳定住所和养猫经验',petType:'cat',age:'三个月',health:'已驱虫，疫苗未完成',reason:'照顾不了新出生的小猫',requirements:'家人同意，封窗',free:true };
   const publish = (extra={},requestId='request-0001') => { const row=call('owner','createMarketListing',{...(extra.kind==='hospital'?{}:extra.kind==='care'?{title:fields.title,city:fields.city,district:fields.district,description:fields.description,petType:'cat',health:fields.health}:fields),...extra,requestId}).item; call('admin','reviewMarketListing',{id:row.id,decision:'approved',confirmed:true});return row.id; };
   return {call,publish,fields,data,handover};
 }
+test('adoption status filters paginate before projection and restrict unrelated detail access',()=>{
+ const f=fixture(),ids={};
+ for(const [index,status] of ['open','invited','matched','followup','completed','pending','rejected','closed'].entries()){
+  const id=f.publish({},'status-test-'+index);ids[status]=id;
+  Object.assign(f.data.market_listings.get(id),{status,selectedId:status==='open'?'':'alice',applications:[{userId:'bob',status:'not_selected'}]});
+ }
+ const rows=f.call('viewer','listMarket',{kind:'adoption'}).items;
+ assert.equal(rows.length,5);
+ assert.equal(rows.find(r=>r.id===ids.open).adoptionStatus,'available');
+ for(const status of ['invited','matched','followup','completed']){
+  const row=rows.find(r=>r.id===ids[status]);assert.equal(row.adoptionStatus,status==='completed'?'adopted':'processing');assert.equal(row.canViewDetail,false);assert.equal(row.coverOnly,true);
+  assert.deepEqual(Object.keys(row).sort(),['id','kind','status','createdAt','photos','adoptionStatus','canViewDetail','coverOnly'].sort());
+  assert.throws(()=>f.call('viewer','getMarketListing',{id:row.id}),{code:'NOT_FOUND'});
+  for(const who of ['owner','alice','bob','admin'])assert.equal(f.call(who,'getMarketListing',{id:row.id}).item.canViewDetail,true);
+ }
+ const first=f.call('viewer','listMarket',{kind:'adoption',adoptionStatus:'processing',query:'小猫',city:'上海',petType:'cat',limit:2});
+ const second=f.call('viewer','listMarket',{kind:'adoption',adoptionStatus:'processing',query:'小猫',city:'上海',petType:'cat',limit:2,cursor:first.nextCursor});
+ assert.equal(first.items.length,2);assert.equal(second.items.length,1);assert.equal(new Set([...first.items,...second.items].map(r=>r.id)).size,3);
+ assert.equal(f.call('viewer','listMarket',{kind:'adoption',adoptionStatus:'available'}).items.length,1);
+ assert.equal(f.call('viewer','listMarket',{kind:'adoption',adoptionStatus:'adopted'}).items.length,1);
+ assert.throws(()=>f.call('viewer','listMarket',{kind:'adoption',adoptionStatus:'invalid'}),{code:'INVALID_INPUT'});
+ f.data.market_listings.get(ids.completed).hidden=true;
+ assert.equal(f.call('viewer','listMarket',{kind:'adoption',adoptionStatus:'adopted'}).items.length,0);
+ f.data.market_listings.get(ids.invited).status='open';
+ assert.equal(f.call('viewer','getMarketListing',{id:ids.invited}).item.adoptionStatus,'available');
+});
 test('adoption stays private until reviewed; whitelisted fields enforce free listings and owner isolation',()=>{
  const f=fixture(); const r=f.call('owner','createMarketListing',{...f.fields,requestId:'private-0001'}).item;
  assert.equal(f.call('other','listMarket',{kind:'adoption'}).items.length,0);
@@ -49,7 +75,7 @@ test('care requires reviewed carer, explicit owner choice, service record and bi
  f.call('owner','selectMarketApplicant',{id,applicantId:'alice'});
  assert.throws(()=>f.call('alice','confirmMarketCompletion',{id}),{code:'CARE_PLAN_REQUIRED'});
  const {plan,exit}=require('./helpers/care-safety-fixture');f.call('owner','prepareCarePlan',{id,plan:{...plan,visits:1},version:0,requestId:'care-plan-01'});
- for(const who of ['owner','alice'])f.call(who,'confirmCarePlan',{id,version:1,accepted:true});
+ for(const who of ['owner','alice'])f.call(who,'confirmCarePlan',{consentVersion:require('../miniprogram/services/care-terms').VERSION,id,version:1,accepted:true});
  f.call('alice','startCareVisit',{id,version:1,visit:1,accepted:true,requestId:'care-start-01'});
  const record={id,version:1,visit:1,tasks:plan.tasks,exit,requestId:'care-finish-01'};f.call('alice','finishCareVisit',record);f.call('alice','finishCareVisit',record);
  assert.equal(f.call('owner','getMarketListing',{id}).item.careVisits.length,1);

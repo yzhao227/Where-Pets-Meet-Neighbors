@@ -381,15 +381,39 @@ function serializeCatalog(posts, version) {
   // Give the most frequently used strings the shortest numeric references.
   strings.sort((a, b) => frequencies.get(b) - frequencies.get(a));
   const indexes = new Map(strings.map((value, index) => [value, index]));
-  function encode(value, stringIndexes = indexes, creditIndexes) {
-    if (typeof value === 'string') return stringIndexes.has(value) ? 'S[' + stringIndexes.get(value) + ']' : JSON.stringify(value);
-    if (Array.isArray(value)) return '[' + value.map(child => encode(child, stringIndexes, creditIndexes)).join(',') + ']';
+  // Distinct Commons URLs still repeat these long literal fragments. Keep every
+  // byte of the URL, including attribution query parameters; only share source
+  // literals, with no decoder or network dependency in the mini program.
+  const urlFragments = [
+    'https://thumb.wikimedia.org/wikipedia/commons/thumb/',
+    'https://commons.wikimedia.org/wiki/File:',
+    '?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+    '?utm_source=commons.wikimedia.org&utm_campaign=imageinfo'
+  ];
+  const fragmentPattern = new RegExp(urlFragments.map(value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
+  function literal(value, compact) {
+    const original = JSON.stringify(value);
+    if (!compact) return original;
+    const parts = []; let end = 0;
+    for (const match of value.matchAll(fragmentPattern)) {
+      if (match.index > end) parts.push(JSON.stringify(value.slice(end, match.index)));
+      parts.push('U[' + urlFragments.indexOf(match[0]) + ']');
+      end = match.index + match[0].length;
+    }
+    if (!parts.length) return original;
+    if (end < value.length) parts.push(JSON.stringify(value.slice(end)));
+    const shortened = parts.join('+');
+    return Buffer.byteLength(shortened) < Buffer.byteLength(original) ? shortened : original;
+  }
+  function encode(value, stringIndexes = indexes, creditIndexes, compact = false) {
+    if (typeof value === 'string') return stringIndexes.has(value) ? 'S[' + stringIndexes.get(value) + ']' : literal(value, compact);
+    if (Array.isArray(value)) return '[' + value.map(child => encode(child, stringIndexes, creditIndexes, compact)).join(',') + ']';
     if (value && typeof value === 'object') {
       if (creditIndexes && creditIndexes.has(value)) return '{...creditFacts[' + creditIndexes.get(value) + ']}';
       return '{' + Object.entries(value).map(([key, child]) => {
         // Keep own __proto__ as data even in the unpooled fallback.
         const property = key === '__proto__' ? '["__proto__"]' : /^[A-Za-z_$][\w$]*$/.test(key) ? key : JSON.stringify(key);
-        return property + ':' + encode(child, stringIndexes, creditIndexes);
+        return property + ':' + encode(child, stringIndexes, creditIndexes, compact);
       }).join(',') + '}';
     }
     return JSON.stringify(value);
@@ -399,12 +423,12 @@ function serializeCatalog(posts, version) {
     for (const credit of record(post) && Array.isArray(post.imageCredits) ? post.imageCredits : []) {
       if (!record(credit) || Object.values(credit).some(value => value !== null && typeof value === 'object')) continue;
       const literal = encode(credit);
-      const group = creditGroups.get(literal) || { literal, instances: [], bytes: Buffer.byteLength(literal) };
+      const group = creditGroups.get(literal) || { literal, value: credit, instances: [], bytes: Buffer.byteLength(literal) };
       group.instances.push(credit);
       creditGroups.set(literal, group);
     }
   }
-  const creditFacts = [], creditIndexes = new Map();
+  const creditFacts = [], creditValues = [], creditIndexes = new Map();
   const repeated = Array.from(creditGroups.values()).filter(group => group.instances.length > 1)
     .sort((a, b) => (b.instances.length - 1) * b.bytes - (a.instances.length - 1) * a.bytes);
   for (const group of repeated) {
@@ -412,6 +436,7 @@ function serializeCatalog(posts, version) {
     if ((group.bytes - referenceBytes) * group.instances.length <= group.bytes + 1) continue;
     group.instances.forEach(credit => creditIndexes.set(credit, creditFacts.length));
     creditFacts.push(group.literal);
+    creditValues.push(group.value);
   }
   const stringPool = strings.length ? 'const S=' + JSON.stringify(strings) + ';\n' : '';
   const plain = 'const CURATED_POSTS = ' + encode(data, new Map()) + ';\n';
@@ -419,6 +444,15 @@ function serializeCatalog(posts, version) {
   const credits = stringPool + 'const creditFacts=[' + creditFacts.join(',') + '];\n' + 'const CURATED_POSTS = ' + encode(data, indexes, creditIndexes) + ';\n';
   let body = Buffer.byteLength(pooled) < Buffer.byteLength(plain) ? pooled : plain;
   if (creditFacts.length && Buffer.byteLength(credits) < Buffer.byteLength(body)) body = credits;
+  const fragmentPool = 'const U=' + JSON.stringify(urlFragments) + ';\n';
+  const compactStrings = strings.length ? 'const S=[' + strings.map(value => literal(value, true)).join(',') + '];\n' : '';
+  const compactBodies = [
+    fragmentPool + 'const CURATED_POSTS = ' + encode(data, new Map(), undefined, true) + ';\n',
+    fragmentPool + compactStrings + 'const CURATED_POSTS = ' + encode(data, indexes, undefined, true) + ';\n'
+  ];
+  if (creditFacts.length) compactBodies.push(fragmentPool + compactStrings + 'const creditFacts=[' + creditValues.map(value => encode(value, indexes, undefined, true)).join(',') + '];\n' +
+    'const CURATED_POSTS = ' + encode(data, indexes, creditIndexes, true) + ';\n');
+  for (const candidate of compactBodies) if (Buffer.byteLength(candidate) < Buffer.byteLength(body)) body = candidate;
   return "'use strict';\n\n// Generated from an editorially approved manifest. The import tool validates\n// metadata only; it does not fetch sources or independently verify licences.\nconst CATALOG_VERSION = " + JSON.stringify(version) + ';\n' + body + '\nmodule.exports = { CURATED_POSTS, CATALOG_VERSION };\n';
 }
 

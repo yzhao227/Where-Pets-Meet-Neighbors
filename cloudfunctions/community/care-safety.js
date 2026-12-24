@@ -1,4 +1,5 @@
 'use strict';
+const terms=require('./care-terms');
 // Single-record safety state; copied to the cloud package by sync-market.js.
 const ACTIONS=['prepareCarePlan','confirmCarePlan','startCareVisit','finishCareVisit','reportCareIncident'];
 const tasks=[['feed','按约定喂食'],['water','更换饮水'],['clean','清理猫砂 / 排泄物'],['walk','牵引遛狗']];
@@ -20,7 +21,7 @@ function project(row,result,ctx,detail){
  if(row.kind!=='care'||!detail)return;
  const allowed=row.ownerId===ctx.userId||row.selectedId===ctx.userId||ctx.marketCaseListingId===row.id;
  if(!allowed)return;
- Object.assign(result,{carePlan:row.carePlan||null,careVisits:row.careVisits||[],careIncidents:row.careIncidents||[],careBlocked:hasIssues(row),careRevision:row.careRevision||0});
+ Object.assign(result,{carePlan:row.carePlan||null,carePlanHistory:row.carePlanHistory||[],careVisits:row.careVisits||[],careIncidents:row.careIncidents||[],careBlocked:hasIssues(row),careRevision:row.careRevision||0});
 }
 function* execute(action,p,row,ctx,h){
  const {need,text,now,request,get,put,key}=h;
@@ -42,15 +43,19 @@ function* execute(action,p,row,ctx,h){
   const input=validPlan(p.plan,need,text,row.serviceType),req=request(p.requestId);
   if(plan&&plan.requestId===req){need(JSON.stringify(plan.input)===JSON.stringify(input),'IDEMPOTENCY_CONFLICT','本次交接清单内容已变化');return {};}
   need(!visits.length,'CONFLICT','服务已开始，不能更改交接清单');need(p.version===(plan?plan.version:0),'CARE_CHANGED','交接清单已更新，请刷新后重新确认');
-  row.carePlan={...input,input,requestId:req,version:(plan?plan.version:0)+1,ownerAcceptedAt:null,applicantAcceptedAt:null,createdAt:now()};row.careVisits=[];row.ownerConfirmed=false;row.applicantConfirmed=false;row.careRevision=(row.careRevision||0)+1;return {};
+  if(plan)row.carePlanHistory=(row.carePlanHistory||[]).concat(plan);
+  row.carePlan={...input,input,requestId:req,version:(plan?plan.version:0)+1,ownerAcceptedAt:null,applicantAcceptedAt:null,ownerReceipt:null,applicantReceipt:null,createdAt:now()};row.careVisits=[];row.ownerConfirmed=false;row.applicantConfirmed=false;row.careRevision=(row.careRevision||0)+1;return {};
  }
  need(plan,'CARE_PLAN_REQUIRED','请先由主人准备交接清单，并由双方确认');
  need(p.version===plan.version,'CARE_CHANGED','交接清单已更新，请查看最新内容');
  if(action==='confirmCarePlan'){
   need(!hasIssues(row),'CARE_INCIDENT_OPEN','有未处理异常，请先处理');need(p.accepted===true,'INVALID_INPUT','请阅读并确认本版本交接清单');
+  const consent=terms.receipt(p,'agreement',ctx.userId,row.id,now(),need,plan.version);
+  const receiptKey=own?'ownerReceipt':'applicantReceipt';
+  if(!terms.signed(plan[receiptKey],plan))row.carePlan[receiptKey]=consent;
   row.carePlan[own?'ownerAcceptedAt':'applicantAcceptedAt']=plan[own?'ownerAcceptedAt':'applicantAcceptedAt']||now();return {};
  }
- need(plan.ownerAcceptedAt&&plan.applicantAcceptedAt,'CARE_PLAN_REQUIRED','等待双方确认同一版本交接清单');
+ need(terms.planReady(plan),'CARE_PLAN_REQUIRED','等待双方确认同一版本交接清单');
  if(action==='confirmMarketCompletion'){
   need(!hasIssues(row)&&!row.hidden,'CARE_INCIDENT_OPEN','异常尚未处理或任务已暂停，暂不能确认完成');
   need(p.revision===(row.careRevision||0),'CARE_CHANGED','服务记录或异常有更新，请查看后重新确认');

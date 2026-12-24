@@ -42,6 +42,16 @@ function fixture(t) {
 }
 const event = (id, extra = {}) => ({ currentTarget: { dataset: { id, ...extra } } });
 
+test('message page synchronizes the global total to the custom tab after loading, filtering and reading',async t=>{
+ const {page,handlers}=fixture(t),badges=[];
+ page.getTabBar=()=>({updateUnread:value=>badges.push(value)});
+ handlers.listConversations=()=>({items:[],unreadCount:2});
+ await page.onLoad();assert.equal(badges.at(-1),7);
+ await page.selectCategory(event('follows'));assert.equal(badges.at(-1),7);
+ await page.readAll();assert.equal(badges.at(-1),2);
+ const before=badges.length;page.onHide();assert.equal(badges.length,before);
+});
+
 test('message search keeps global unread counts and restores the complete inbox on cancel', async t => {
   const { page, state } = fixture(t);
   await page.onLoad();
@@ -877,4 +887,15 @@ test('account rejection during unified pagination clears both raw sources and th
   assert.equal(page.data.errorCode, 'ACCOUNT_UNAVAILABLE');
   assert.deepEqual(page.data.items, []); assert.deepEqual(page.data.conversations, []); assert.deepEqual(page.data.inboxItems, []);
   assert.equal(page.data.inboxUnreadCount, null); assert.equal(page.data.inboxMoreBusy, false);
+});
+
+
+test('adoption notice reads and opens its current listing, with missing target handled safely',async t=>{
+ const {page,handlers,state,messages}=fixture(t);
+ messages.push({id:'adoption-notice',category:'system',kind:'system',targetType:'market',targetId:'adopt?x=1',title:'收到领养邀请',text:'仅测试邀请',createdAt:Date.now(),isRead:false});
+ handlers.getMarketListing=()=>({item:{id:'adopt?x=1',kind:'adoption'}});
+ await page.onLoad();await page.openMessage(event('adoption-notice'));
+ assert.equal(state.navigations.at(-1),'/market/pages/detail/index?id=adopt%3Fx%3D1');
+ handlers.getMarketListing=()=>({item:null});await page.openMessage(event('adoption-notice'));
+ assert.equal(state.navigations.length,1);assert.match(state.toasts.at(-1),/不可用/);
 });
