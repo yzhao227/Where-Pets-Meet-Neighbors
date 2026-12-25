@@ -11,3 +11,10 @@
 .market-form .label-optional,.market-form .label-optional .muted{color:#858B94;font-weight:400}.market-form .btn-optional{color:#858B94;background:#F5F5F4}
 
 .care-document-summary{font-size:25rpx;line-height:1.8;color:#6A717B;margin-top:12rpx}.care-document-full{padding:20rpx;background:#FAF8F5;border-radius:16rpx}.care-document-full .market-body{margin-top:0}button.care-document-toggle{display:flex;min-height:88rpx;padding:16rpx 0;margin:0;font-size:25rpx;text-align:left;color:#B84735;background:transparent}
+
+.market-chips.carer-time-options{flex-wrap:nowrap;gap:8rpx}
+.market-chips.carer-time-options button.pill{flex:1;min-width:0;min-height:104rpx;box-sizing:border-box;padding:12rpx 4rpx;white-space:nowrap;border-radius:14rpx}
+
+.history-filters{display:flex;gap:16rpx;margin-bottom:24rpx}.history-filters picker{flex:1;min-width:0}.history-filter{display:flex;align-items:center;justify-content:space-between;gap:12rpx;padding:18rpx 22rpx;min-height:84rpx;box-sizing:border-box;border:1rpx solid #E9E5E1;border-radius:16rpx;background:#FFF;font-size:25rpx;color:#626973}.history-chevron{color:#9C938A}.care-history-progress{margin-top:10rpx;color:#B84735}
+
+.market-row-heading{display:flex;align-items:flex-start;gap:16rpx;margin-bottom:12rpx}.market-row-heading .market-row-title{flex:1;min-width:0;margin:0;overflow-wrap:break-word}.market-row-tags{display:flex;align-items:center;flex-shrink:0;gap:12rpx;white-space:nowrap}.market-row-tags .market-state{line-height:1.4}.market-row-tags .market-row-meta{flex-shrink:0}

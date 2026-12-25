@@ -9,6 +9,7 @@
   // Existing local trial bookmarks remain development-only entry points.
   const trial=local&&params.get('adoptionTrial')==='1';
   const careTrial=local&&!trial&&params.get('careTrial')==='1';
-  return {development:local&&(params.get('dev')==='1'||trial||careTrial),trial,careTrial};
+  const hospitalTrial=local&&!trial&&!careTrial&&params.get('hospitalTrial')==='1';
+  return {development:local&&(params.get('dev')==='1'||trial||careTrial||hospitalTrial),trial,careTrial,hospitalTrial};
  };
 });

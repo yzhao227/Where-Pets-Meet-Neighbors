@@ -1,15 +1,23 @@
 <details id="care-tools" class="trial-toolbar" open>
- <summary><span>喂养遛狗体验</span><span>展开 / 收起工具</span></summary>
+ <summary><span>喂养遛狗体验</span><span><span class="trial-toggle-closed">展开工具</span><span class="trial-toggle-open">收起工具</span></span></summary>
  <div class="trial-panel" aria-label="喂养遛狗体验工具">
-  <section class="trial-next">
-   <div class="trial-current-card"><div class="trial-flow-label">当前环节</div><h2 id="care-step"></h2><div id="care-hint" class="trial-role-help"></div></div>
-   <button id="care-next" class="trial-primary">前往当前环节</button><button id="care-prefill">预填示例资料</button>
+  <section class="trial-next" aria-label="当前环节与下一环节">
+   <ol class="trial-flow" aria-label="流程进度">
+    <li class="trial-flow-current" aria-current="step"><div class="trial-current-card"><div class="trial-flow-label">当前环节</div><h2 id="care-step"></h2><div id="care-step-owner" class="trial-flow-owner"></div><div id="care-confirmations" class="trial-role-help" hidden></div></div></li>
+    <li id="care-following" class="trial-flow-following"><div class="trial-flow-label">下一环节<span id="care-after-label"></span></div><h3 id="care-following-title"></h3><div id="care-following-owner" class="trial-flow-owner"></div></li>
+   </ol>
+   <div class="trial-step-actions"><button id="care-next" class="trial-primary">前往当前环节</button><button id="care-prefill">预填示例资料</button></div>
   </section>
-  <section class="trial-role-section"><div id="care-role-label" class="trial-role-current"></div><div id="care-roles" class="trial-roles"></div></section>
+  <section class="trial-role-section" aria-label="切换体验角色"><div id="care-role-label" class="trial-role-current"></div><div id="care-roles" class="trial-roles"></div>
+   <div id="care-applicant-picker" hidden><div class="trial-applicant-label">当前模拟申请人</div><div id="care-applicants" class="trial-applicants" role="group" aria-label="切换模拟申请人"></div></div>
+   <button id="care-applicant-messages" hidden>查看这位申请人的消息</button><button id="care-add-applicants" hidden>新增2位模拟申请人</button>
+   <div id="care-hint" class="trial-role-help"></div><div id="care-role-status" class="trial-role-status" role="status" aria-live="polite"></div>
+  </section>
   <p class="trial-role-help">仅本地模拟 · 不会下真实订单或付款。使用示例材料，无需上传真实证件。提交、审核和安全确认由你操作。</p>
   <div><button id="care-date">推进到约定服务日</button><button id="care-incident">体验异常 / 求助</button></div>
+  <details class="trial-outline"><summary>模拟付款与结算</summary><p class="trial-role-help">只改变本地演示结果，不会扣款、退款或转账。</p><button id="care-pay-failed">模拟支付失败</button><button id="care-pay-cancelled">模拟取消支付</button><button id="care-transfer-success">模拟结算到账</button><button id="care-transfer-failed">模拟结算失败</button><button id="care-refund-success">模拟退款成功</button><button id="care-refund-failed">模拟退款失败</button><button id="care-remind">推进至24小时验收提醒</button><button id="care-auto-accept">推进至48小时自动验收</button></details>
   <section class="trial-utilities">
-   <details class="trial-outline"><summary>查看完整流程</summary><ol id="care-steps"></ol><p class="trial-role-help">审核不通过可退回；服务开始前可取消；异常需认领处理，中断不算正常完成。</p></details>
+   <details class="trial-outline"><summary>查看完整流程</summary><ol id="care-steps"></ol><p class="trial-role-help">异常与其他情况</p><ol id="care-exceptions"></ol></details>
    <details class="trial-feedback"><summary>记录优化意见 <span id="care-count"></span></summary><label for="care-feedback-step">对应环节</label><select id="care-feedback-step"></select><label for="care-note">遇到的问题或希望调整的地方</label><textarea id="care-note" rows="3" maxlength="1500"></textarea><button id="care-save">保存意见</button><button id="care-export">导出体验记录</button></details>
   </section>
   <div class="trial-footer"><button id="care-reset">重新开始</button><button id="care-exit">退出体验</button><button id="care-collapse">收起工具</button></div>

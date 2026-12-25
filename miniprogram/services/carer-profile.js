@@ -23,7 +23,7 @@ function validate(p,need,text){
 }
 function project(row,privateFields=false){
  if(!row)return null;
- const result={id:row.id,status:row.status,profileVersion:row.profileVersion||1,needsUpdate:row.profileVersion!==3,displayName:row.realName?row.realName.slice(0,1)+'**':'照护申请人',services:row.services||[],pets:row.pets||[],experienceYears:row.experienceYears||'',availability:row.availability||[],introduction:row.introduction||'',experience:row.experience||'',identityStatus:'unverified',phoneStatus:'unverified'};
+ const result={id:row.id,revision:row.revision||0,status:row.status,profileVersion:row.profileVersion||1,needsUpdate:row.profileVersion!==3,displayName:row.realName?row.realName.slice(0,1)+'**':'照护申请人',services:row.services||[],pets:row.pets||[],experienceYears:row.experienceYears||'',availability:row.availability||[],introduction:row.introduction||'',experience:row.experience||'',identityStatus:'unverified',phoneStatus:'unverified'};
  if(privateFields)Object.assign(result,{consentReceipt:row.consentReceipt||null,realName:row.realName||'',phone:row.phone||'',petPhoto:row.petPhoto||'',identityPhotos:row.identityPhotos||{},reviewNote:row.reviewNote||'',reviewChecks:row.reviewChecks||null,createdAt:row.createdAt,isDemo:true});
  return result;
 }

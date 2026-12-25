@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="520" viewBox="0 0 800 520">
+ <rect width="800" height="520" rx="32" fill="#f9f1e8"/>
+ <rect x="205" y="150" width="390" height="255" rx="16" fill="#fff" stroke="#e7d8ca" stroke-width="4"/>
+ <path d="M185 155h430l-38-65H223z" fill="#d89175"/>
+ <rect x="245" y="205" width="115" height="105" rx="8" fill="#e5efeb"/>
+ <rect x="420" y="205" width="115" height="200" rx="8" fill="#e5efeb"/>
+ <path d="M285 235h35v15h15v25h-15v15h-35v-15h-15v-25h15z" fill="#8caea0"/>
+ <text x="400" y="455" text-anchor="middle" font-family="sans-serif" font-size="27" fill="#805f51">体验示意图 · 非真实门店</text>
+</svg>

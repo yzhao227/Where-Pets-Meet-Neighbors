@@ -32,7 +32,7 @@ function navigationSize() {
 s.register({
   ...calendar.handlers,
   ...friendship.handlers,
-  data: { showTop: false, loading: true, error: '', mode: '', statusBarHeight: 0, navigationHeight: 44, navigationInset: 96, circles: [], joinedCircles: [], posts: [], postColumns: [], feed: 'discover', calendar: null, friendship: null, topic: '', topics, selectedCircle: '', animalType: '', animalFilterLabel: '动物筛选', animalFilterTitle: '动物', animalChoices: [{ id: '', name: '全部动物' }].concat(animals.TYPES, [{ id: 'unclassified', name: '未标注' }]), excludedAnimalTypes: [], hiddenChoices: animals.choices([]), animalFiltersOpen: false, topicsOpen: false, preferenceError: '', searchFocused: false, searchInput: '', query: '', nextCursor: null, waitingForCovers: false, moreBusy: false, busy: false, feeds: s.personalMode ? [{ id: 'discover', name: '精选' }, { id: 'activities', name: '活动' }] : [{ id: 'discover', name: '发现' }, { id: 'following', name: '关注' }, { id: 'activities', name: '活动' }, { id: 'friends', name: '宠邻' }] },
+  data: { showTop: false, loading: true, error: '', mode: '', statusBarHeight: 0, navigationHeight: 44, navigationInset: 96, circles: [], joinedCircles: [], posts: [], postColumns: [], feed: 'discover', calendar: null, friendship: null, topic: '', topics, selectedCircle: '', animalType: '', animalFilterLabel: '动物筛选', animalFilterTitle: '动物', animalChoices: [{ id: '', name: '全部动物' }].concat(animals.TYPES, [{ id: 'unclassified', name: '未标注' }]), excludedAnimalTypes: [], hiddenChoices: animals.choices([]), animalFiltersOpen: false, topicsOpen: false, preferenceError: '', searchExpanded: false, searchFocused: false, searchInput: '', query: '', nextCursor: null, waitingForCovers: false, moreBusy: false, busy: false, feeds: s.personalMode ? [{ id: 'discover', name: '精选' }, { id: 'activities', name: '活动' }] : [{ id: 'discover', name: '发现' }, { id: 'following', name: '关注' }, { id: 'activities', name: '活动' }, { id: 'friends', name: '宠邻' }] },
   onLoad(options = {}) { this._covers = new Map(); this._coverAttempt = 0; this._columnById = new Map(); const saved = preferences.read(wx); s.safe(this, Object.assign(navigationSize(), { excludedAnimalTypes: saved.excludedAnimalTypes, hiddenChoices: animals.choices(saved.excludedAnimalTypes), animalFilterTitle: animalFilterTitle(''), animalFilterLabel: animalFilterLabel('', saved.excludedAnimalTypes), preferenceError: saved.error })); if (!s.personalMode && options.feed === 'friends') { s.safe(this, { feed: 'friends' }); return friendship.show(this); } if (options.feed === 'activities') { s.safe(this, { feed: 'activities' }); return calendar.show(this); } return this.refresh(); },
   onShow() { if (this.data.feed === 'friends') return this._friendship && this._friendship._hidden ? friendship.show(this) : undefined; if (this.data.feed === 'activities') return this._calendar && this._calendar._hidden ? calendar.show(this) : undefined; if (this._loaded) return this.data.error ? this.refresh() : this.resume(); },
   onHide() {
@@ -42,7 +42,7 @@ s.register({
     this._moreRequestId = (this._moreRequestId || 0) + 1;
     this._moreTask = null;
     this.cancelCoverWait();
-    s.safe(this, { searchFocused: false, animalFiltersOpen: false, moreBusy: false });
+    s.safe(this, { searchExpanded: false, searchFocused: false, animalFiltersOpen: false, topicsOpen: false, moreBusy: false });
   },
   onUnload() { friendship.close(this); calendar.close(this); this.cancelCoverWait(); },
   onPageScroll({scrollTop}) {
@@ -156,33 +156,35 @@ s.register({
     const feed = e && e.currentTarget && e.currentTarget.dataset.id;
     if (feed === 'friends' && !s.personalMode) {
       calendar.hide(this); this.cancelCoverWait();
-      s.safe(this, { feed, animalFiltersOpen: false, topicsOpen: false, searchFocused: false });
+      s.safe(this, { feed, animalFiltersOpen: false, topicsOpen: false, searchExpanded: false, searchFocused: false });
       return friendship.show(this);
     }
     if (feed === 'activities') {
       friendship.hide(this);
       this.cancelCoverWait();
-      s.safe(this, { feed, animalFiltersOpen: false, topicsOpen: false, searchFocused: false });
+      s.safe(this, { feed, animalFiltersOpen: false, topicsOpen: false, searchExpanded: false, searchFocused: false });
       return calendar.show(this);
     }
     if (s.personalMode && feed !== 'discover') return;
     if (!['discover', 'following'].includes(feed)) return;
     if (this.data.feed === 'friends') friendship.hide(this);
     if (this.data.feed === 'activities') calendar.hide(this);
-    s.safe(this, { feed, selectedCircle: '' }); return this.refresh();
+    s.safe(this, { feed, selectedCircle: '', searchExpanded: false, searchFocused: false, animalFiltersOpen: false, topicsOpen: false }); return this.refresh();
   },
   selectTopic(e) { const topic = e.currentTarget.dataset.topic || ''; s.safe(this, { topic: topic === this.data.topic ? '' : topic }); return this.refresh(); },
   toggleAnimalFilters() { s.safe(this, { animalFiltersOpen: !this.data.animalFiltersOpen, searchFocused: false, topicsOpen: false }); },
   closeAnimalFilters() { s.safe(this, { animalFiltersOpen: false }); },
   stopTouch() {},
-  toggleTopics() { s.safe(this, { topicsOpen: !this.data.topicsOpen }); },
+  toggleTopics() { s.safe(this, { topicsOpen: !this.data.topicsOpen, searchFocused: false }); },
   selectAnimal(e) { const id = e.currentTarget.dataset.id || ''; if (id && id !== 'unclassified' && !animals.IDS.includes(id)) return; if (this.data.excludedAnimalTypes.includes(id)) return s.toast('请先在下方取消隐藏这个种类'); const animalType = id === this.data.animalType ? '' : id; s.safe(this, { animalType, animalFilterTitle: animalFilterTitle(animalType), animalFilterLabel: animalFilterLabel(animalType, this.data.excludedAnimalTypes), animalFiltersOpen: false }); return this.refresh(); },
   toggleHiddenAnimal(e) { const id = e.currentTarget.dataset.id; if (!animals.IDS.includes(id)) return; const excludedAnimalTypes = this.data.excludedAnimalTypes.includes(id) ? this.data.excludedAnimalTypes.filter(value => value !== id) : this.data.excludedAnimalTypes.concat(id); const animalType = excludedAnimalTypes.includes(this.data.animalType) ? '' : this.data.animalType; s.safe(this, { excludedAnimalTypes, hiddenChoices: animals.choices(excludedAnimalTypes), animalType, animalFilterTitle: animalFilterTitle(animalType), animalFilterLabel: animalFilterLabel(animalType, excludedAnimalTypes), preferenceError: preferences.save(wx, excludedAnimalTypes) }); return this.refresh(); },
   clearHiddenAnimals() { s.safe(this, { excludedAnimalTypes: [], hiddenChoices: animals.choices([]), animalFilterTitle: animalFilterTitle(this.data.animalType), animalFilterLabel: animalFilterLabel(this.data.animalType, []), preferenceError: preferences.save(wx, []) }); return this.refresh(); },
-  focusSearch() { if (!this.data.searchFocused) s.safe(this, { searchFocused: true }); },
+  openSearch() { s.safe(this, { searchExpanded: true, searchFocused: true }); },
+  closeSearch() { s.safe(this, { searchExpanded: false, searchFocused: false, animalFiltersOpen: false, topicsOpen: false }); },
+  focusSearch() { if (!this.data.searchExpanded || !this.data.searchFocused) this.openSearch(); },
   blurSearch() { if (this.data.searchFocused) s.safe(this, { searchFocused: false }); },
   inputSearch(e) { s.safe(this, { searchInput: e.detail.value }); },
-  search() { const query = Array.from(this.data.searchInput.trim()).slice(0, 60).join(''); if (!query && !this.data.query) return s.safe(this, { searchFocused: true }); s.safe(this, { query, searchFocused: false }); this.refresh(); },
+  search() { const query = Array.from(this.data.searchInput.trim()).slice(0, 60).join(''); if (!query && !this.data.query) return this.openSearch(); s.safe(this, { query, searchExpanded: true, searchFocused: false }); this.refresh(); },
   clearSearch() { s.safe(this, { searchInput: '', query: '' }); this.refresh(); },
   resetFilters() { s.safe(this, { feed: 'discover', selectedCircle: '', animalType: '', animalFilterTitle: animalFilterTitle(''), animalFilterLabel: animalFilterLabel('', this.data.excludedAnimalTypes), topic: '', searchInput: '', query: '' }); this.refresh(); },
   coverEvent(e, type) {

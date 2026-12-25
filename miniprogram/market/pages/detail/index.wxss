@@ -111,3 +111,45 @@ button.adoption-applicant-summary::after{border:0;}
 .market-form button.adoption-prefill,.market-detail button.adoption-prefill{width:auto;min-height:72rpx;margin:0;padding:12rpx 18rpx;font-size:24rpx;line-height:1.5;color:#B84735;background:#FFF5EF;border-radius:12rpx;flex-shrink:0}
 
 .care-document-summary{font-size:25rpx;line-height:1.8;color:#6A717B;margin-top:12rpx}.care-document-full{padding:20rpx;background:#FAF8F5;border-radius:16rpx}.care-document-full .market-body{margin-top:0}button.care-document-toggle{display:flex;min-height:88rpx;padding:16rpx 0;margin:0;font-size:25rpx;text-align:left;color:#B84735;background:transparent}
+
+.market-reject-form{margin-top:26rpx;padding-top:24rpx;border-top:1rpx solid #EDE9E5}
+.market-reject-form .label{margin-bottom:14rpx}
+.market-reject-form .textarea{height:180rpx;min-height:180rpx}
+
+.care-applicant.adoption-applicant{padding:24rpx;margin-top:24rpx;border-color:#E9E5E1}
+.care-applicant .adoption-applicant-heading{padding-bottom:20rpx;border-bottom:1rpx solid #F0ECE8}
+.care-applicant .adoption-applicant-heading .market-state{flex-shrink:0;white-space:nowrap;font-size:22rpx}
+.care-applicant-profile{margin-top:22rpx}
+.care-applicant-row{display:flex;align-items:flex-start;gap:18rpx;margin:12rpx 0;font-size:26rpx;line-height:1.7}
+.care-applicant-label{flex:0 0 112rpx;color:#737B85;white-space:nowrap;font-size:24rpx;line-height:1.8}
+.care-applicant-value{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:break-word;color:#383D43}
+.care-applicant-confirmed{margin-top:24rpx;padding:14rpx 18rpx;border-radius:12rpx;background:#FAF8F5;font-size:24rpx;line-height:1.6;color:#665F57}
+.care-applicant-note{margin-top:20rpx}
+.care-applicant-note .market-body{font-size:25rpx;line-height:1.75}
+.care-applicant-disclosure{margin-top:18rpx;color:#858B94;font-size:22rpx;line-height:1.65}
+.care-applicant-actions{display:flex;flex-wrap:nowrap;gap:12rpx;margin-top:24rpx;padding-top:20rpx;border-top:1rpx solid #F0ECE8}
+.care-applicant-actions button.btn{flex:1;min-width:0;min-height:104rpx;margin:0;padding:16rpx 8rpx;white-space:nowrap;font-size:25rpx;border-radius:14rpx;display:flex;align-items:center;justify-content:center;line-height:1.5}
+.care-applicant-actions button.care-applicant-decline{flex:.72;background:#FFF;color:#737B85;border:1rpx solid #E9E5E1}
+.care-applicant-actions button.btn-primary{flex:1.2}
+
+button.care-terms-toggle{margin:0;padding:12rpx 0 12rpx 16rpx;background:transparent;color:#B84735;font-size:24rpx;min-height:88rpx;line-height:1.5;flex-shrink:0}
+
+.care-incident-options{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12rpx}
+.care-incident-options button.pill{grid-column:span 2;min-width:0;min-height:104rpx;margin:0;padding:12rpx 6rpx;font-size:22rpx;line-height:1.5;white-space:nowrap;display:flex;align-items:center;justify-content:center;text-align:center}
+.care-incident-options button.pill:nth-child(-n+2){grid-column:span 3}
+
+/* Keep empty service and exception entry compact; records and the editor expand normally. */
+.care-service-heading,.care-incident-heading{display:flex;align-items:center;justify-content:space-between;gap:16rpx}
+.care-service-heading .section-title,.care-incident-heading .section-title{margin:0;min-width:0;font-size:28rpx;line-height:1.5}
+.care-service-empty-text{flex-shrink:0;font-size:24rpx;color:#858B94;line-height:1.5}
+.market-detail .care-service-empty{padding:24rpx}
+.care-service-empty>.btn{margin-top:20rpx}
+.market-detail .care-incident-compact{padding:8rpx 24rpx}
+.market-detail button.care-incident-entry{display:flex;align-items:center;justify-content:flex-end;gap:10rpx;flex-shrink:0;min-height:88rpx;margin:0;padding:10rpx 0 10rpx 12rpx;background:transparent;color:#B84735;font-size:24rpx;line-height:1.5;white-space:nowrap;border-radius:10rpx}
+.care-incident-entry::after{border:0}.care-incident-chevron{color:#B08D80;font-size:32rpx}
+
+/* Fulfilment belongs to the published task, separated by rules rather than cards. */
+.market-detail .market-task-card .care-task-section{margin:24rpx 0 0;padding:24rpx 0 0;border-top:1rpx solid #EDE9E5;background:transparent;border-radius:0;box-shadow:none}
+.market-detail .market-task-card .care-incident-compact{margin-top:20rpx;padding-top:4rpx}
+
+.market-detail .market-task-card .care-terms-card{margin-top:20rpx;padding-top:4rpx}.market-task-card .care-terms-card .section-title{margin:0;font-size:28rpx;line-height:1.5}

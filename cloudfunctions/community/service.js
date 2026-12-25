@@ -168,8 +168,8 @@ function createService({ repository: repo, now = Date.now, randomId = () => cryp
     }
     const files = rows.flatMap(row => marketDomain.adoptionMedia(row));
     if (!files.length) return result;
-    try { const resolve = await postMedia(files); rows.forEach(row => { row.photos = (row.photos || []).map(resolve);for(const k of Object.keys(row.medicalPhotos||{}))row.medicalPhotos[k]=row.medicalPhotos[k].map(resolve);for(const entry of row.followups||[])entry.photos=(entry.photos||[]).map(resolve);for(const a of [...(row.applications||[]),row.myApplication].filter(Boolean))if(a.portraitPhoto)a.portraitPhoto=resolve(a.portraitPhoto); }); }
-    catch (error) { if (!committed) throw error; rows.forEach(row => { row.photos = [];for(const k of Object.keys(row.medicalPhotos||{}))row.medicalPhotos[k]=[];for(const entry of row.followups||[])entry.photos=[];for(const a of [...(row.applications||[]),row.myApplication].filter(Boolean))a.portraitPhoto=''; row.mediaUnavailable = true; }); }
+    try { const resolve = await postMedia(files); rows.forEach(row => { row.photos = (row.photos || []).map(resolve);for(const k of Object.keys(row.medicalPhotos||{}))row.medicalPhotos[k]=row.medicalPhotos[k].map(resolve);for(const entry of row.followups||[])entry.photos=(entry.photos||[]).map(resolve);for(const visit of row.careVisits||[])if(visit.result)visit.result.photos=(visit.result.photos||[]).map(resolve);for(const a of [...(row.applications||[]),row.myApplication].filter(Boolean))if(a.portraitPhoto)a.portraitPhoto=resolve(a.portraitPhoto); }); }
+    catch (error) { if (!committed) throw error; rows.forEach(row => { row.photos = [];for(const k of Object.keys(row.medicalPhotos||{}))row.medicalPhotos[k]=[];for(const entry of row.followups||[])entry.photos=[];for(const visit of row.careVisits||[])if(visit.result)visit.result.photos=[];for(const a of [...(row.applications||[]),row.myApplication].filter(Boolean))a.portraitPhoto=''; row.mediaUnavailable = true; }); }
     return result;
   }
   const runtime = normalizeRuntimeConfig(runtimeConfig);
@@ -545,7 +545,7 @@ function createService({ repository: repo, now = Date.now, randomId = () => cryp
       });
     }])),
     ...Object.fromEntries(marketDomain.ACTIONS.map(action => [action, async (payload,ctx) => {
-      if(['submitMarketCarer','reviewMarketCarer',...require('./care-safety').ACTIONS].includes(action))fail('CARE_UNAVAILABLE','真实照护接单尚未开放');
+      if(['submitMarketOwner','submitMarketCarer','updateMarketCarer','reviewMarketCarer',...require('./care-safety').ACTIONS,...require('./care-payment').ACTIONS].includes(action))fail('CARE_UNAVAILABLE','真实照护接单尚未开放');
       if(!marketDomain.WRITES.includes(action))return marketMedia(await marketRun(marketEngine.execute(action,payload,ctx)));
       // This constructor seam is used only by isolated integration tests. Runtime
       // entry points never enable it before identity/legal/retention readiness.
@@ -554,7 +554,7 @@ function createService({ repository: repo, now = Date.now, randomId = () => cryp
       if(action==='applyMarket'&&target&&target.kind==='adoption'&&payload.portraitTicket)requirePrivateMedia('self',true);
       if(['createMarketListing','updateAdoptionListing','recordAdoptionFollowup'].includes(action) && ((Array.isArray(payload.photoTickets)&&payload.photoTickets.length)||Object.values(payload.medicalTickets||{}).some(ids=>Array.isArray(ids)&&ids.length)))requirePrivateMedia('self',true);
       // Review only changes state, never copies unreviewed replacement fields.
-      const content=[payload.title,payload.description,payload.health,payload.reason,payload.requirements,payload.address,payload.phone,payload.hours,payload.source,payload.services,payload.note,payload.experience,payload.age,payload.city,payload.district,...Object.values(payload.adoptionDetails||{}),...Object.values(payload.conditions||{})].filter(value=>typeof value==='string').join('\n');
+      const content=[payload.title,payload.description,payload.health,payload.reason,payload.requirements,payload.address,payload.phone,payload.hours,payload.source,payload.services,payload.note,payload.experience,payload.age,payload.city,payload.district,payload.street,payload.petIntroduction,...Object.values(payload.adoptionDetails||{}),...Object.values(payload.conditions||{})].filter(value=>typeof value==='string').join('\n');
       if(content)await moderateText(content,ctx.openid);
       const result = await repo.transaction(async tx=>{
         await (marketDomain.VERIFIED.includes(action)?requireVerifiedUser(tx,ctx.userId,ctx.lifecycleId):requireUser(tx,ctx.userId,ctx.lifecycleId));

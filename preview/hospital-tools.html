@@ -1,0 +1,18 @@
+<details id="hospital-tools" class="trial-toolbar" open>
+ <summary><span>医院 / 店 · 开发体验</span><span><span class="trial-toggle-closed">展开工具</span><span class="trial-toggle-open">收起工具</span></span></summary>
+ <div class="trial-panel" aria-label="医院和宠物店体验工具">
+  <section class="trial-next">
+   <ol class="trial-flow"><li class="trial-flow-current" aria-current="step"><div class="trial-current-card"><div id="hospital-phase-label" class="trial-flow-label">当前环节</div><h2 id="hospital-step"></h2></div></li></ol>
+   <div id="hospital-hint" class="trial-role-help"></div>
+   <div class="trial-step-actions"><button id="hospital-next" class="trial-primary">前往当前环节</button><button id="hospital-prefill">预填推荐资料</button><button id="hospital-recommend">重新推荐</button></div>
+  </section>
+  <section class="trial-role-section"><div id="hospital-roles" class="trial-roles" role="group" aria-label="切换体验角色"></div><button id="hospital-list">查看公开列表</button></section>
+  <section id="hospital-issue" class="trial-role-section" hidden><div id="hospital-issue-status" class="trial-role-help"></div><button id="hospital-issue-action">处理纠错</button></section>
+  <p class="trial-role-help">示例为虚构门店，仅保存在本轮体验中。地图与电话的实际使用需用真实门店在手机上核验。</p>
+  <section class="trial-utilities">
+   <details class="trial-outline"><summary>完整流程</summary><ol id="hospital-steps"></ol></details>
+   <details class="trial-feedback"><summary>优化意见 <span id="hospital-count"></span></summary><label for="hospital-feedback-step">对应环节</label><select id="hospital-feedback-step"></select><label for="hospital-note">想调整的地方</label><textarea id="hospital-note" rows="3" maxlength="1500"></textarea><button id="hospital-save">保存意见</button><button id="hospital-export">导出记录</button></details>
+  </section>
+  <div class="trial-footer"><button id="hospital-reset">重新开始</button><button id="hospital-exit">退出体验</button><button id="hospital-collapse">收起工具</button></div>
+ </div>
+</details>

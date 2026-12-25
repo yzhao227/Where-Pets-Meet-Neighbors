@@ -19,7 +19,7 @@ button.market-mine-entry{flex-shrink:0;min-height:44px;margin:0;padding:0;backgr
 button.market-mine-entry::after{border:0}
 .adoption-card-photo{position:relative;overflow:hidden}
 .adoption-card-photo .market-cover{display:block}
-.adoption-status-tag{position:absolute;top:16rpx;left:16rpx;padding:8rpx 16rpx;border-radius:12rpx;font-size:23rpx;font-weight:600;line-height:1.5;background:#FFF3EB;color:#A63E2D}
+.adoption-status-tag{display:inline-block;flex-shrink:0;white-space:nowrap;padding:5rpx 12rpx;border-radius:10rpx;font-size:21rpx;font-weight:600;line-height:1.5;background:#FFF3EB;color:#A63E2D}
 .adoption-status-tag.processing{background:#FFF4D9;color:#795515}
 .adoption-status-tag.adopted{background:#EAF4EE;color:#39634B}
 .adoption-cover-only .market-cover,.adoption-cover-only .market-no-photo{height:380rpx}
@@ -30,3 +30,8 @@ button.adoption-utility-trigger[data-id="outline"]{position:relative}
 button.adoption-utility-trigger[data-id="outline"]::before{content:"";position:absolute;left:-4rpx;top:50%;height:24rpx;margin-top:-12rpx;border-left:1rpx solid #DDD8D3}
 
 button.market-navbar-search{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:44px;height:44px}
+
+.adoption-status-footer{display:flex;justify-content:flex-end;align-items:center;padding:16rpx 22rpx}
+
+.adoption-card-heading{display:flex;align-items:center;justify-content:space-between;gap:12rpx;min-width:0}
+.adoption-card-heading .market-card-title{flex:1;min-width:0;margin-top:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

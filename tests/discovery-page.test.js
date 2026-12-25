@@ -494,6 +494,95 @@ test('same-id cover replacements and unloaded pages reject stale image events', 
   assert.deepEqual(page.data, snapshot);
 });
 
+test('search stays expanded through blur, submission and filter selection', async t => {
+  fixture(t, async () => ({ items: [] }));
+  const page = await mount(t);
+  assert.equal(page.data.searchExpanded, false);
+  page.openSearch();
+  assert.equal(page.data.searchExpanded, true);
+  assert.equal(page.data.searchFocused, true);
+  page.blurSearch();
+  page.toggleTopics();
+  assert.equal(page.data.searchExpanded, true, 'tapping a filter must not collapse the search');
+  assert.equal(page.data.topicsOpen, true);
+  await page.selectTopic(event({ topic: '陪伴日常' }));
+  page.focusSearch();
+  page.inputSearch(event({}, { value: '  散步  ' }));
+  page.search();
+  await settle(page);
+  assert.equal(page.data.query, '散步');
+  assert.equal(page.data.searchFocused, false);
+  assert.equal(page.data.searchExpanded, true);
+  page.toggleAnimalFilters();
+  assert.equal(page.data.animalFiltersOpen, true);
+  assert.equal(page.data.topicsOpen, false);
+  await page.selectAnimal(event({ id: 'cat' }));
+  assert.equal(page.data.searchExpanded, true);
+  assert.equal(page.data.animalFiltersOpen, false);
+  assert.equal(page.data.topic, '陪伴日常');
+});
+
+test('closing search preserves conditions, draft and loaded pages without issuing requests', async t => {
+  const { effects } = fixture(t, async (action, payload) => payload.cursor
+    ? { items: [post('second')], nextCursor: 'page-3' }
+    : { items: [post('first')], nextCursor: 'page-2' }, ['reptile']);
+  const page = await mount(t);
+  await page.selectFeed(event({ id: 'following' }));
+  page.openSearch();
+  page.inputSearch(event({}, { value: '散步' }));
+  page.search();
+  await settle(page);
+  await page.selectTopic(event({ topic: '户外出行' }));
+  await page.selectAnimal(event({ id: 'cat' }));
+  await page.loadMore();
+  page.inputSearch(event({}, { value: '尚未提交的关键词' }));
+  page.toggleAnimalFilters();
+  const before = structuredClone({ posts: page.data.posts, columns: page.data.postColumns, parameters: page.parameters(), calls: effects.calls });
+  page.closeSearch();
+  assert.equal(page.data.searchExpanded, false);
+  assert.equal(page.data.searchFocused, false);
+  assert.equal(page.data.animalFiltersOpen, false);
+  assert.equal(page.data.topicsOpen, false);
+  assert.equal(page.data.searchInput, '尚未提交的关键词');
+  assert.equal(page.data.nextCursor, 'page-3');
+  assert.deepEqual(page.parameters(), before.parameters);
+  assert.deepEqual(page.data.posts, before.posts);
+  assert.deepEqual(page.data.postColumns, before.columns);
+  assert.deepEqual(effects.calls, before.calls);
+  assert.deepEqual(effects.storageWrites, []);
+  page.openSearch();
+  page.toggleTopics();
+  page.closeSearch();
+  assert.equal(page.data.topicsOpen, false);
+  page.openSearch();
+  page.clearSearch();
+  await settle(page);
+  assert.equal(page.data.searchExpanded, true);
+  assert.equal(page.data.searchInput, '');
+  assert.deepEqual(page.parameters(), { ...before.parameters, query: undefined });
+});
+
+test('search closes on valid feed switches and page hide, while invalid switches leave it unchanged', async t => {
+  fixture(t, async () => ({ items: [] }));
+  const page = await mount(t);
+  page.openSearch();
+  page.toggleTopics();
+  await page.selectFeed(event({ id: 'unknown-feed' }));
+  assert.equal(page.data.searchExpanded, true);
+  assert.equal(page.data.topicsOpen, true);
+  await page.selectFeed(event({ id: 'following' }));
+  assert.equal(page.data.searchExpanded, false);
+  assert.equal(page.data.searchFocused, false);
+  assert.equal(page.data.topicsOpen, false);
+  page.openSearch();
+  page.toggleAnimalFilters();
+  page.onHide();
+  assert.equal(page.data.searchExpanded, false);
+  assert.equal(page.data.searchFocused, false);
+  assert.equal(page.data.animalFiltersOpen, false);
+  assert.equal(page.data.topicsOpen, false);
+});
+
 test('animal selection closes the sheet, displays its condition and never writes passive preferences', async t => {
   const { effects } = fixture(t, async action => {
     assert.equal(action, 'listPosts');

@@ -23,7 +23,8 @@ async function fixture(t,mode,options={}){
   call=(who,action,p={})=>service.handle(action,p,{openid:who});
   for(const who of ['owner','alice','bob','admin','unverified']){await call(who,'bootstrap');if(who!=='unverified'){await repo.set('identities',idFor(who),{status:'phone_verified',phoneKey:'test-'+who});await repo.set('phone_claims','test-'+who,{userId:idFor(who)});}}
  }
- const originalCall=call;call=async(who,action,p={})=>{if(action==='createMarketListing'&&p.kind==='care')p={accepted:true,consentVersion:require('../miniprogram/services/care-terms').VERSION,...p};if(action==='createMarketListing'&&p.kind==='adoption'){p={...p,consentVersion:require('../miniprogram/services/adoption-engine').CONSENT_VERSION,adoptionDetails:p.adoptionDetails||adoptionDetails};if(!p.photoTickets){const ticket='cover-'+who+'-'+p.requestId;p.photoTickets=[ticket];const upload={userId:who,ownerId:mode==='cloud'?idFor(who):who,status:'complete',fileId:'cloud://test/'+ticket};if(mode==='cloud'){if(!await repo.get('uploads',ticket))await repo.set('uploads',ticket,upload);}else {const saved=state();if(!saved.uploads.some(u=>u.ticketId===ticket))saved.uploads.push({...upload,ticketId:ticket,id:ticket});}}}if(action==='applyMarket'){
+ if(mode==='demo')await call('owner','submitMarketOwner',require('./helpers/owner-fixture'));
+ const originalCall=call;call=async(who,action,p={})=>{if(action==='createMarketListing'&&p.kind==='care'){p={serviceVisits:1,serviceTasks:['feed','water'],petIntroduction:'示例宠物性格慢热，习惯定时喂养',accepted:true,consentVersion:require('../miniprogram/services/care-terms').VERSION,...p};if(!p.photoTickets&&mode==='demo'){const ticket='care-'+p.requestId;p.photoTickets=[ticket];state().uploads.push({id:ticket,ticketId:ticket,userId:who,status:'complete',fileId:'test://pet-photo'});}}if(action==='createMarketListing'&&p.kind==='adoption'){p={...p,consentVersion:require('../miniprogram/services/adoption-engine').CONSENT_VERSION,adoptionDetails:p.adoptionDetails||adoptionDetails};if(!p.photoTickets){const ticket='cover-'+who+'-'+p.requestId;p.photoTickets=[ticket];const upload={userId:who,ownerId:mode==='cloud'?idFor(who):who,status:'complete',fileId:'cloud://test/'+ticket};if(mode==='cloud'){if(!await repo.get('uploads',ticket))await repo.set('uploads',ticket,upload);}else {const saved=state();if(!saved.uploads.some(u=>u.ticketId===ticket))saved.uploads.push({...upload,ticketId:ticket,id:ticket});}}}if(action==='applyMarket'){
  const ticket=p.portraitTicket||'portrait-'+who;const upload={userId:who,ownerId:mode==='cloud'?idFor(who):who,status:'complete',fileId:'cloud://test/'+ticket};
  if(mode==='cloud'){if(!await repo.get('uploads',ticket))await repo.set('uploads',ticket,upload);}else{const saved=state();if(!saved.uploads.some(u=>u.ticketId===ticket))saved.uploads.push({...upload,ticketId:ticket,id:ticket});}
  p={...p,consentVersion:mode==='demo'&&state().market_listings.find(r=>r.id===p.id)?.kind==='care'?require('../miniprogram/services/care-terms').VERSION:require('../miniprogram/services/adoption-engine').CONSENT_VERSION,conditions:p.conditions||conditions,portraitTicket:ticket};
@@ -103,9 +104,12 @@ test('cloud selection races have one winner and pending text fails closed',async
 });
 test('cloud paid care cannot be activated by request fields',async t=>{
  const f=await fixture(t,'cloud');assert.equal((await f.call('owner','listMarket',{kind:'care'})).careEnabled,false);
+ await assert.rejects(f.call('owner','submitMarketOwner',require('./helpers/owner-fixture')),{code:'CARE_UNAVAILABLE'});
+ assert.equal((await f.call('owner','getMarketOwner')).owner,null);
+ assert.equal(await f.repo.get('market_owners',f.uid('owner')),null);
  await assert.rejects(f.call('alice','submitMarketCarer',{experience:'有三年猫狗照护经验，可以上门喂养',accepted:true,careEnabled:true}),{code:'CARE_UNAVAILABLE'});
  const {age,reason,requirements,free,...rest}=fields;
- await assert.rejects(f.call('owner','createMarketListing',{...rest,kind:'care',serviceType:'feed',serviceDate:'2099-01-01',timeSlot:'上午九点',duration:'一次30分钟',priceCents:5000}),{code:'CARE_UNAVAILABLE'});
+ await assert.rejects(f.call('owner','createMarketListing',{...rest,kind:'care',street:'莘庄镇',serviceType:'feed',serviceDate:'2099-01-01',timeSlot:'上午九点',duration:'一次30分钟',priceCents:5000}),{code:'CARE_UNAVAILABLE'});
 });
 test('demo carer materials stay out of public uploads, isolate accounts and are deleted with the account',async t=>{
  const f=await fixture(t,'demo'),{application,review}=require('./helpers/carer-fixture'),before=f.state().uploads.length;
@@ -145,14 +149,13 @@ test('cloud adoption media requires private storage before any pending listing i
 });
 test('demo care qualification, service log and bilateral completion work through the adapter',async t=>{
  const f=await fixture(t,'demo');const {age,reason,requirements,free,...rest}=fields;
- const id=(await f.call('owner','createMarketListing',{...rest,kind:'care',serviceType:'feed',serviceDate:'2026-12-16',timeSlot:'早上九点',duration:'一次30分钟',priceCents:5000})).item.id;
+ const id=(await f.call('owner','createMarketListing',{...rest,kind:'care',street:'莘庄镇',serviceType:'feed',serviceDate:'2026-12-16',timeSlot:'早上九点',duration:'一次30分钟',priceCents:5000})).item.id;
  await f.call('admin','reviewMarketListing',{id,decision:'approved',confirmed:true});
  const {application,review}=require('./helpers/carer-fixture');await f.call('alice','submitMarketCarer',application);await f.call('admin','reviewMarketCarer',{id:'alice',decision:'approved',confirmed:true,checks:review});
- await f.call('alice','applyMarket',{id,note:'能在约定时段上门喂养并提交记录',accepted:true});await f.call('owner','selectMarketApplicant',{id,applicantId:'alice'});
- const {plan,exit}=require('./helpers/care-safety-fixture');await f.call('owner','prepareCarePlan',{id,plan:{...plan,visits:1},version:0,requestId:'care-plan-adapter'});
- for(const who of ['owner','alice'])await f.call(who,'confirmCarePlan',{consentVersion:require('../miniprogram/services/care-terms').VERSION,id,version:1,accepted:true});
+ await f.call('alice','applyMarket',{id,note:'能在约定时段上门喂养并提交记录',accepted:true});await f.call('owner','selectMarketApplicant',{id,applicantId:'alice'});await f.call('owner','simulateCarePayment',{id,requestId:'fixture-payment',outcome:'success',accepted:true,termsVersion:require('../miniprogram/services/care-payment').VERSION});
+ const {plan,exit}=require('./helpers/care-safety-fixture');
  await f.call('alice','startCareVisit',{id,version:1,visit:1,accepted:true,requestId:'care-start-adapter'});await f.call('alice','finishCareVisit',{id,version:1,visit:1,tasks:plan.tasks,exit,requestId:'care-finish-adapter'});
- for(const who of ['alice','owner'])await f.call(who,'confirmMarketCompletion',{id,version:1,revision:3,checks:exit,accepted:true});assert.equal((await f.call('owner','getMarketListing',{id})).item.status,'completed');
+ for(const who of ['alice','owner'])await f.call(who,'confirmMarketCompletion',{id,version:1,revision:2,checks:exit,accepted:true});assert.equal((await f.call('owner','getMarketListing',{id})).item.status,'completed');
 });
 test('production adoption gate cannot be enabled by client request flags',async t=>{
  const f=await fixture(t,'cloud',{liveMode:true});await assert.rejects(f.call('owner','createMarketListing',{...fields,adoptionTestMode:true,adoptionEnabled:true}),{code:'ADOPTION_UNAVAILABLE'});assert.equal((await f.call('owner','listMyMarket')).items.length,0);
@@ -304,4 +307,21 @@ for(const mode of ['demo','cloud'])test(mode+': accepted guided template stays p
  await assert.rejects(f.call('alice','finalizeAdoption',{id,accepted:true,reviewedFollowupCount:4}),{code:'FORBIDDEN'});
  const finished=view.adoptionView((await f.call('owner','finalizeAdoption',{id,accepted:true,reviewedFollowupCount:4})).item);
  assert.equal(finished.isFinalized,true);
+});
+
+test('cloud live configuration: hospital recommendation goes directly from review to public listing, with independent corrections',async t=>{
+ const f=await fixture(t,'cloud',{liveMode:true}),ticket='live-hospital-cover';
+ await f.repo.set('uploads',ticket,{id:ticket,ticketId:ticket,userId:f.uid('owner'),ownerId:f.uid('owner'),status:'complete',fileId:'cloud://test/live-hospital.jpg'});
+ const payload={kind:'hospital',title:'测试医院（非真实门店）',address:'上海市测试路100号',photoTickets:[ticket],requestId:'live-hospital-recommend'};
+ const {item}=await f.call('owner','createMarketListing',payload);assert.equal(item.status,'pending');
+ assert.equal((await f.call('bob','listMarket',{kind:'hospital'})).items.length,0);
+ await assert.rejects(f.call('owner','reviewMarketListing',{id:item.id,decision:'approved',confirmed:true}),{code:'FORBIDDEN'});
+ await f.call('admin','reviewMarketListing',{id:item.id,decision:'approved',confirmed:true});
+ assert.equal((await f.call('bob','listMarket',{kind:'hospital'})).items[0].id,item.id);
+ const feedback=(await f.call('bob','submitMarketFeedback',{id:item.id,note:'测试：公开门店地址需要核实',requestId:'live-hospital-correction'})).feedback;
+ assert.equal((await f.call('bob','getMarketListing',{id:item.id})).item.status,'open','correction does not add a publication stage');
+ await f.call('admin','claimMarketFeedback',{id:feedback.id});await f.call('admin','reviewMarketFeedback',{id:feedback.id,note:'已核实，移除失效门店',hide:true});
+ assert.equal((await f.call('bob','listMyMarket',{role:'feedback'})).items[0].status,'resolved');
+ assert.equal((await f.call('bob','listMarket',{kind:'hospital'})).items.length,0);
+ await assert.rejects(f.call('bob','getMarketListing',{id:item.id}),{code:'NOT_FOUND'});
 });

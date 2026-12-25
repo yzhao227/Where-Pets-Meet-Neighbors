@@ -3,13 +3,32 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const s=require('../miniprogram/pages/_shared');
 const event=(field,value,id)=>({currentTarget:{dataset:{field,id}},detail:{value}});
 const carerFixture=require('./helpers/carer-fixture');
-test('adoption applications say pending assessment without renaming publication or carer review',()=>{
+test('assigned reviewer sees the published service items when handling a care incident',async t=>{
+ const {page,handlers}=fixture(t,'market/pages/manage');page.data.type='feedback';
+ handlers.claimMarketFeedback=()=>({item:{id:'care-task',kind:'care',careService:{version:1,visits:2,tasks:['feed','water'],source:'publication'},careVisits:[]}});
+ await page.choose(event('',null,'issue'));
+ assert.equal(page.data.caseItem.careTaskText,'按约定喂食、更换饮水');
+ assert.equal(page.data.caseItem.careService.visits,2);
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../miniprogram/market/pages/manage/index.wxml'),'utf8');
+ assert.match(source,/caseItem\.careService\.visits/);assert.doesNotMatch(source,/caseItem\.carePlan/);
+});
+test('care details show applicant facts separately and expose service records only after matching',async t=>{
+ const {page,handlers}=fixture(t,'market/pages/detail');
+ let row={id:'care-layout',kind:'care',status:'open',isOwner:true,isParticipant:true,photos:[],serviceType:'feed',serviceVisits:2,serviceTasks:['feed'],applications:[{userId:'alice',status:'pending',note:'已阅读任务要求，确认可按约定时间提供照护并逐次反馈。可以提前沟通喂食量。',carerProfile:{...carerFixture.application,displayName:'测**'}}]};
+ handlers.getMarketListing=()=>({item:row,careEnabled:true});await page.onLoad({id:row.id});
+ assert.equal(page.data.careVisible,false);assert.equal(page.data.careTermsExpanded,false);assert.equal(page.data.item.applications[0].profileRows.length,4);assert.equal(page.data.item.applications[0].careNote,'可以提前沟通喂食量。');assert.equal(page.data.item.applications[0].careAcknowledged,true);
+ row={...row,status:'matched',selectedId:'alice'};await page.refresh();assert.equal(page.data.careVisible,true);assert.equal(page.data.careTermsExpanded,false);
+ page.toggleCareTerms();assert.equal(page.data.careTermsExpanded,true);await page.refresh();assert.equal(page.data.careTermsExpanded,true);
+ row={...row,isOwner:false,isParticipant:false};await page.refresh();assert.equal(page.data.careVisible,false);
+});
+test('application assessment labels remain distinct from publication review',()=>{
  const view=require('../miniprogram/services/market-view');
  const adoption=view.decorate({kind:'adoption',status:'pending',applications:[{status:'pending'}],myApplication:{status:'pending'}});
  assert.equal(adoption.statusText,'待审核');
  assert.equal(adoption.applications[0].statusText,'待评估');
  assert.equal(adoption.applicationText,'待评估');
- assert.equal(view.decorate({kind:'care',status:'pending',applications:[{status:'pending'}]}).applications[0].statusText,'待审核');
+ const care=view.decorate({kind:'care',status:'pending',applications:[{status:'pending'},{status:'rejected'}],myApplication:{status:'pending'}});
+ assert.equal(care.statusText,'待审核');assert.equal(care.applications[0].statusText,'待挑选');assert.equal(care.applications[1].statusText,'已婉拒');assert.equal(care.applicationText,'待挑选');
 });
 test('pending adoption applicants explain paused assessment and recover actions when an invitation ends',async t=>{
  const {page,handlers}=fixture(t,'market/pages/detail');
@@ -62,13 +81,24 @@ test('uncertain carer submission retries identical data and freezes choices unti
  await page.submitCarer();assert.equal(page.data.carerLocked,true);page.carerInput(event('realName','不得覆盖'));page.chooseCarerOption(event('services',null,'walk'));await page.submitCarer();
  const calls=effects.calls.filter(c=>c.action==='submitMarketCarer');assert.equal(calls.length,2);assert.deepEqual(calls[0].payload,calls[1].payload);assert.equal(page.data.carerLocked,false);
 });
+test('registered carers can edit and cancel platform details without registering again',async t=>{
+ const {page,handlers,effects}=fixture(t,'market/pages/mine');handlers.listMyMarket=()=>({items:[]});
+ let row={...carerFixture.application,id:'owner',status:'approved',profileVersion:3,revision:2};handlers.getMarketCarer=()=>({carer:row,careEnabled:true});await page.onLoad({carer:'1'});
+ assert.equal(page.data.carerCanEdit,false);await page.editCarer();assert.equal(page.data.carerCanEdit,true);assert.equal(page.data.carerForm.phone,row.phone);
+ page.carerInput(event('introduction','临时修改，不保存'));page.cancelCarerEdit();assert.equal(page.data.carerCanEdit,false);assert.equal(page.data.carerForm.introduction,row.introduction);
+ await page.editCarer();page.carerInput(event('introduction','周末可安排照护'));page.carerConsent();let attempts=0;
+ handlers.updateMarketCarer=p=>{if(!attempts++)throw Error('response lost');row={...row,...p,status:'approved',revision:3};return {carer:row};};
+ await page.submitCarer();assert.equal(page.data.carerLocked,true);page.cancelCarerEdit();assert.equal(page.data.carerEditing,true);await page.submitCarer();
+ const updates=effects.calls.filter(c=>c.action==='updateMarketCarer');assert.equal(updates.length,2);assert.deepEqual(updates[0].payload,updates[1].payload);assert.equal(updates[0].payload.revision,2);assert.ok(updates[0].payload.requestId);
+ assert.equal(page.data.carerCanEdit,false);assert.equal(page.data.carer.status,'approved');assert.equal(page.data.carer.revision,3);assert.ok(!effects.calls.some(c=>c.action==='submitMarketCarer'));
+});
 test('photo cancellation retains selections and account switching rejects late identity photos',async t=>{
  const {page,handlers}=fixture(t,'market/pages/mine');handlers.listMyMarket=()=>({items:[]});await page.onLoad({carer:'1'});await fillCarer(page);
  global.wx.chooseMedia=o=>o.fail({errMsg:'chooseMedia:fail cancel'});await page.chooseCarerPhoto({currentTarget:{dataset:{side:'front'}}});assert.equal(page.data.carerForm.identityPhotos.front,carerFixture.photo);assert.equal(page.data.carerError,'');
  page.removeCarerPhoto({currentTarget:{dataset:{side:'front'}}});global.wx.chooseMedia=o=>o.success({tempFiles:[{tempFilePath:carerFixture.photo}]});handlers.bootstrap=()=>({mode:'demo',user:{id:'other'}});await page.chooseCarerPhoto({currentTarget:{dataset:{side:'front'}}});assert.equal(page.data.carerForm.identityPhotos.front,undefined);assert.match(page.data.carerError,/账号已变化/);
 });
 function fixture(t,route){
- const previous={wx:global.wx,Page:global.Page,call:s.api.call};let definition;const storage={};const effects={calls:[],routes:[],toasts:[]},handlers={bootstrap:()=>({mode:'demo',user:{id:'owner',isAdmin:true}}),getMarketCarer:()=>({carer:null,careEnabled:true}),listMarket:()=>({items:[],careEnabled:true})};
+ const previous={wx:global.wx,Page:global.Page,call:s.api.call};let definition;const storage={};const effects={calls:[],routes:[],toasts:[]},handlers={getMarketOwner:()=>({owner:{id:'owner',revision:1,phone:'13800000000',identityPhotos:carerFixture.application.identityPhotos,status:'registered'}}),bootstrap:()=>({mode:'demo',user:{id:'owner',isAdmin:true}}),getMarketCarer:()=>({carer:null,careEnabled:true}),listMarket:()=>({items:[],careEnabled:true})};
  global.wx={getStorageSync:key=>structuredClone(storage[key]),setStorageSync:(key,value)=>{storage[key]=structuredClone(value);},showShareMenu(){},hideShareMenu(){},stopPullDownRefresh(){},enableAlertBeforeUnload(){},disableAlertBeforeUnload(){},showToast:o=>effects.toasts.push(o.title),navigateTo:o=>effects.routes.push(o.url),redirectTo:o=>effects.routes.push(o.url),showModal:o=>o.success({confirm:true})};
  global.Page=value=>{definition=value;};s.api.call=async(action,payload={})=>{effects.calls.push({action,payload:structuredClone(payload)});if(!handlers[action])throw new Error('Unexpected '+action);return handlers[action](payload);};
  const file=require.resolve('../miniprogram/'+route+'/index.js');delete require.cache[file];require(file);
@@ -84,6 +114,38 @@ test('adoption trial entrance requires the browser bridge and never appears in n
  global.wx.__adoptionTrial=true;const active=spawnPage();await active.onLoad();assert.equal(active.data.adoptionTrialAvailable,false);active.startAdoptionTrial();assert.equal(entered,1);
 });
 function fillAdoption(page){for(const [key,value] of Object.entries({title:'仅测试的小猫送养',city:'上海',district:'闵行区',description:'测试场景，填写足够完整的宠物介绍',age:'3个月',health:'尚未接种疫苗，已驱虫',reason:'照顾不了新生小猫',requirements:'有稳定住所，家人同意'}))page.input(event(key,value));page.consent();}
+test('care publication restores photos, selections and service choices after reopening, isolated by account',async t=>{
+ const {page,spawnPage,handlers}=fixture(t,'market/pages/compose'),old=s.api.resumeUploads;
+ t.after(()=>s.api.resumeUploads=old);
+ let uploads={completed:[{ticketId:'pet-photo',fileId:'local://pet.png'}],pending:[],failures:[]};s.api.resumeUploads=async()=>uploads;
+ await page.onLoad({kind:'care'});assert.equal(page.data.photos.length,1);assert.deepEqual(page.data.selectedTickets,[]);
+ page.selectPhoto(event('',null,'pet-photo'));page.input(event('title','主人尚未发布的照护任务'));page.chooseCareVisits({detail:{value:2}});page.chooseServiceTask(event('',null,'brush'));page.onUnload();
+ const next=spawnPage();await next.onLoad({kind:'care'});
+ assert.deepEqual(next.data.selectedTickets,['pet-photo']);assert.equal(next.data.photos[0].selected,true);assert.equal(next.data.serviceVisits,3);assert.ok(next.data.serviceTasks.includes('brush'));assert.ok(next.data.serviceTaskChoices.find(x=>x.id==='brush').selected);assert.equal(next.data.form.title,'主人尚未发布的照护任务');
+ await next.checkPhotos();assert.equal(next.data.photos.length,1);next.onUnload();
+ handlers.bootstrap=()=>({mode:'demo',user:{id:'another'}});uploads={completed:[],pending:[],failures:[]};const other=spawnPage();await other.onLoad({kind:'care'});assert.deepEqual(other.data.photos,[]);assert.deepEqual(other.data.form,{});assert.equal(other.data.serviceVisits,0);other.onUnload();
+});
+test('care photo refresh failure keeps the saved photo and reports the error',async t=>{
+ const {page,spawnPage}=fixture(t,'market/pages/compose'),old=s.api.resumeUploads;t.after(()=>s.api.resumeUploads=old);
+ s.api.resumeUploads=async()=>({completed:[{ticketId:'pet-photo',fileId:'local://pet.png'}],pending:[],failures:[]});await page.onLoad({kind:'care'});page.selectPhoto(event('',null,'pet-photo'));page.onUnload();
+ s.api.resumeUploads=async()=>{throw Error('照片列表暂时无法读取');};const next=spawnPage();await next.onLoad({kind:'care'});assert.equal(next.data.photos.length,1);assert.match(next.data.photoLoadError,/照片列表暂时无法读取/);next.onUnload();
+});
+test('care uploaded photos expand and collapse without clearing selections or refetching to collapse',async t=>{
+ const {page}=fixture(t,'market/pages/compose'),old=s.api.resumeUploads;t.after(()=>s.api.resumeUploads=old);let calls=0;
+ s.api.resumeUploads=async()=>{calls++;return {completed:[{ticketId:'chosen',fileId:'local://chosen'},{ticketId:'history',fileId:'local://history'}],pending:[],failures:[]};};
+ await page.onLoad({kind:'care'});page.selectPhoto(event('',null,'chosen'));assert.equal(page.data.photosExpanded,false);
+ await page.checkPhotos();assert.equal(page.data.photosExpanded,true);const openedCalls=calls;
+ await page.checkPhotos();assert.equal(page.data.photosExpanded,false);assert.equal(calls,openedCalls);assert.deepEqual(page.data.selectedTickets,['chosen']);assert.equal(page.data.photos.length,2);
+ s.api.resumeUploads=async()=>{throw Error('暂时无法读取照片');};await page.checkPhotos();assert.equal(page.data.photosExpanded,false);assert.equal(page.data.photos.length,2);assert.deepEqual(page.data.selectedTickets,['chosen']);
+});
+test('care photo refresh ignores another account and deleted photos stay deleted on reopen',async t=>{
+ const {page,handlers,spawnPage}=fixture(t,'market/pages/compose'),old={resume:s.api.resumeUploads,discard:s.api.discardUploads};t.after(()=>Object.assign(s.api,{resumeUploads:old.resume,discardUploads:old.discard}));
+ let result={completed:[{ticketId:'pet-photo',fileId:'local://pet.png'}],pending:[],failures:[]};s.api.resumeUploads=async()=>result;await page.onLoad({kind:'care'});page.selectPhoto(event('',null,'pet-photo'));
+ s.api.resumeUploads=async()=>{handlers.bootstrap=()=>({mode:'demo',user:{id:'another'}});return {completed:[{ticketId:'other-private-photo',fileId:'local://other.png'}],pending:[],failures:[]};};
+ await page.checkPhotos();assert.deepEqual(page.data.photos.map(p=>p.ticketId),['pet-photo']);
+ handlers.bootstrap=()=>({mode:'demo',user:{id:'owner'}});s.api.resumeUploads=async()=>result;s.api.discardUploads=async()=>{result={completed:[],pending:[],failures:[]};return result;};await page.removePhoto(event('',null,'pet-photo'));page.onUnload();
+ const next=spawnPage();await next.onLoad({kind:'care'});assert.deepEqual(next.data.photos,[]);assert.deepEqual(next.data.selectedTickets,[]);next.onUnload();
+});
 test('market tabs and filters send independent queries and retain empty states',async t=>{
  const {page,effects}=fixture(t,'pages/market');await page.onLoad();await page.filter(event('',null,'cat'));await page.selectTab(event('',null,'care'));
  const queries=effects.calls.filter(c=>c.action==='listMarket').map(c=>c.payload);assert.equal(queries[1].petType,'cat');assert.equal(queries[2].kind,'care');assert.equal(queries[2].serviceType,'');assert.equal(queries[2].petType,undefined);assert.deepEqual(page.data.items,[]);
@@ -130,9 +192,9 @@ test('publisher identity switches and late responses never redirect an unrelated
  handlers.bootstrap=()=>({mode:'demo',user:{id:'other'}});await page.submit();assert.equal(effects.calls.filter(c=>c.action==='createMarketListing').length,0);assert.match(page.data.formError,/账号已切换/);
 });
 test('care form conversion preserves exact cents without sending a second price field',async t=>{
- const {page,handlers,effects}=fixture(t,'market/pages/compose');await page.onLoad({kind:'care'});handlers.createMarketListing=()=>({item:{id:'care-record'}});
+ const {page,handlers,effects}=fixture(t,'market/pages/compose');await page.onLoad({kind:'care'});assert.ok(!page.data.fields.some(f=>f.key==='description'));handlers.createMarketListing=()=>({item:{id:'care-record'}});
  for(const field of page.data.fields)page.input(event(field.key,field.key==='price'?'60.25':field.key==='serviceDate'?'2099-01-01':'仅测试表单内容'));
- page.consent();await page.submit();const payload=effects.calls.find(c=>c.action==='createMarketListing').payload;assert.equal(payload.priceCents,6025);assert.equal(payload.price,undefined);assert.equal(payload.kind,'care');
+ page.data.serviceVisits=1;page.data.selectedTickets=['care-photo'];page.consent();await page.submit();const payload=effects.calls.find(c=>c.action==='createMarketListing').payload;assert.equal(payload.photoTickets[0],'care-photo');assert.equal(payload.unitPriceCents,6025);assert.equal(payload.priceCents,undefined);assert.equal(payload.price,undefined);assert.equal(payload.kind,'care');assert.equal(payload.description,undefined);
 });
 test('successful publication after unloading preserves result without navigating',async t=>{
  const {page,handlers,effects}=fixture(t,'market/pages/compose');await page.onLoad({kind:'adoption'});fillAdoption(page);let finish,started;const entered=new Promise(resolve=>{started=resolve;});handlers.createMarketListing=()=>{started();return new Promise(resolve=>{finish=resolve;});};
@@ -222,18 +284,27 @@ test('pet selfie can be removed, is required for submission and restores from pr
  page.removeCarerPhoto({currentTarget:{dataset:{side:'pet'}}});await page.submitCarer();assert.match(page.data.carerError,/本人和宠物/);assert.equal(effects.calls.some(c=>c.action==='submitMarketCarer'),false);
  handlers.getMarketCarer=()=>({careEnabled:true,carer:{...carerFixture.application,id:'owner',status:'pending',profileVersion:3}});const next=spawnPage();await next.onLoad({carer:'1'});assert.equal(next.data.carerForm.petPhoto,carerFixture.photo);assert.equal(next.data.carerCanEdit,false);next.onUnload();
 });
-test('care handover choices and checks submit a versioned plan and retain identical retries',async t=>{
- const {page,handlers,effects}=fixture(t,'market/pages/detail');const row={id:'care',kind:'care',status:'matched',isOwner:true,isParticipant:true,photos:[],applications:[],careVisits:[],careRevision:0};handlers.getMarketListing=()=>({item:row,careEnabled:true});await page.onLoad({id:'care'});
- page.editCarePlan();for(const [field,id] of [['visits',2],['access','present'],['camera','none'],['tasks','feed'],['tasks','water']])page.chooseCarePlan(event(field,null,id));for(const id of ['identity','areas','pet','emergency','noGuest'])page.careCheck(event('plan',null,id));
- let n=0;handlers.prepareCarePlan=()=>{if(!n++)throw new Error('response lost');return {item:row};};await page.saveCarePlan();assert.equal(page.data.careLocked,true);page.chooseCarePlan(event('visits',null,3));await page.retryCare();const calls=effects.calls.filter(c=>c.action==='prepareCarePlan');assert.deepEqual(calls[0].payload,calls[1].payload);assert.equal(calls[0].payload.plan.visits,2);assert.equal(calls[0].payload.version,0);assert.equal(page.data.careLocked,false);
+test('care publication selects count and tasks, keeps the primary service and removes incompatible tasks',async t=>{
+ const {page}=fixture(t,'market/pages/compose');await page.onLoad({kind:'care'});
+ page.chooseCareVisits({detail:{value:'1'}});assert.equal(page.data.serviceVisits,2);
+ page.chooseServiceTask(event('',null,'water'));assert.deepEqual(page.data.serviceTasks,['feed','water']);
+ page.select(event('serviceType',null,'walk'));assert.deepEqual(page.data.serviceTasks,['water','walk']);
+ page.chooseServiceTask(event('',null,'walk'));assert.ok(page.data.serviceTasks.includes('walk'));
+ assert.ok(!page.data.serviceTaskChoices.some(t=>t.id==='feed'));
 });
 test('care visit checklist sends exact chosen items and never guesses safety confirmations',async t=>{
- const {page,handlers,effects}=fixture(t,'market/pages/detail');const {plan,exit}=require('./helpers/care-safety-fixture');const row={id:'care',kind:'care',status:'matched',isOwner:false,isParticipant:true,selectedId:'owner',photos:[],carePlan:{...plan,version:1,ownerAcceptedAt:1,applicantAcceptedAt:1},careVisits:[{number:1,startedAt:1800000000000}],careRevision:2};handlers.getMarketListing=()=>({item:row,careEnabled:true});await page.onLoad({id:'care'});
+ const {page,handlers,effects}=fixture(t,'market/pages/detail');const {plan,exit}=require('./helpers/care-safety-fixture');const row={id:'care',kind:'care',status:'matched',isOwner:false,isParticipant:true,selectedId:'owner',photos:[],careService:{...plan,version:1,ownerAcceptedAt:1,applicantAcceptedAt:1},careVisits:[{number:1,startedAt:1800000000000}],careRevision:2};handlers.getMarketListing=()=>({item:row,careEnabled:true});await page.onLoad({id:'care'});
  page.openCarePanel(event('',null,'finish'));assert.deepEqual(page.data.careExit,{});for(const id of plan.tasks)page.careCheck(event('task',null,id));for(const id of Object.keys(exit))page.careCheck(event('exit',null,id));handlers.finishCareVisit=()=>({item:row});await page.submitCarePanel();const p=effects.calls.find(c=>c.action==='finishCareVisit').payload;assert.deepEqual(p.tasks,plan.tasks);assert.deepEqual(p.exit,exit);assert.equal(p.visit,1);assert.equal(p.version,1);assert.equal(p.outcome,'done');
 });
-test('care completion binds confirmation to displayed revision and account switching cannot replay it',async t=>{
- const {page,handlers,effects}=fixture(t,'market/pages/detail');const {plan,exit}=require('./helpers/care-safety-fixture');const row={id:'care',kind:'care',status:'matched',isOwner:true,isParticipant:true,photos:[],carePlan:{...plan,version:2},careVisits:[],careRevision:7};handlers.getMarketListing=()=>({item:row,careEnabled:true});await page.onLoad({id:'care'});page.openCarePanel(event('',null,'complete'));for(const id of Object.keys(exit))page.careCheck(event('exit',null,id));row.careRevision=8;await page.refresh();handlers.confirmMarketCompletion=()=>{throw Object.assign(new Error('记录已变化'),{code:'CARE_CHANGED'});};await page.submitCarePanel();assert.equal(effects.calls.find(c=>c.action==='confirmMarketCompletion').payload.revision,7);assert.equal(page.data.careLocked,false);
- handlers.bootstrap=()=>({mode:'demo',user:{id:'another'}});await page.submitCarePanel();assert.equal(effects.calls.filter(c=>c.action==='confirmMarketCompletion').length,1);assert.match(page.data.careError,/账号已变化/);
+test('care completion directly submits the displayed revision, preserves uncertain retries and blocks account switching',async t=>{
+ const {page,handlers,effects}=fixture(t,'market/pages/detail');const {plan,exit}=require('./helpers/care-safety-fixture');
+ const row={id:'care',kind:'care',status:'matched',isOwner:true,isParticipant:true,photos:[],careService:{...plan,version:2},careVisits:[1,2].map(number=>({number,startedAt:1,finishedAt:2,result:{tasks:plan.tasks,exit,outcome:'done'}})),careRevision:7};
+ handlers.getMarketListing=()=>({item:row,careEnabled:true});await page.onLoad({id:'care'});
+ handlers.confirmMarketCompletion=()=>{throw Error('网络中断');};await page.confirmCareCompletion();
+ const sent=effects.calls.find(c=>c.action==='confirmMarketCompletion').payload;assert.deepEqual(sent,{id:'care',version:2,revision:7,accepted:true});assert.equal(page.data.carePanel,'');assert.equal(page.data.careLocked,true);
+ row.careRevision=8;await page.refresh();handlers.confirmMarketCompletion=()=>{throw Object.assign(new Error('记录已变化'),{code:'CARE_CHANGED'});};await page.retryCare();
+ assert.equal(effects.calls.filter(c=>c.action==='confirmMarketCompletion')[1].payload.revision,7);assert.equal(page.data.careLocked,false);
+ handlers.bootstrap=()=>({mode:'demo',user:{id:'another'}});await page.confirmCareCompletion();assert.equal(effects.calls.filter(c=>c.action==='confirmMarketCompletion').length,2);assert.match(page.data.careError,/账号已变化/);
 });
 test('care task applications can submit without redundant typed experience',async t=>{
  const {page,handlers,effects}=fixture(t,'market/pages/detail');handlers.getMarketListing=()=>({item:{id:'care',kind:'care',status:'open',photos:[]},careEnabled:true});await page.onLoad({id:'care'});page.intent(event('',null,'apply'));page.consent();handlers.applyMarket=()=>({item:{id:'care'}});await page.submit();assert.match(effects.calls.find(c=>c.action==='applyMarket').payload.note,/确认可按约定时间/);
@@ -514,3 +585,158 @@ test('care experience entry is browser-development-only and care route selects t
  global.wx.__careTrial=false;global.wx.__preview=false;
  const native=spawnPage();await native.onLoad({kind:'care'});assert.equal(native.data.careTrialAvailable,false);
 });
+
+test('care owner registration saves only phone and identity sides and blocks publication until saved',async t=>{
+ const {page,handlers,effects}=fixture(t,'market/pages/compose');handlers.getMarketOwner=()=>({owner:null});await page.onLoad({kind:'care'});
+ await page.submit();assert.match(page.data.formError,/先保存主人/);assert.ok(!effects.calls.some(c=>c.action==='createMarketListing'));
+ page.ownerInput(event('', '13800000000'));global.wx.chooseMedia=o=>o.success({tempFiles:[{tempFilePath:carerFixture.photo}]});
+ for(const side of ['front','back'])await page.chooseOwnerPhoto({currentTarget:{dataset:{side}}});
+ await page.saveOwner();assert.match(page.data.ownerError,/资料使用说明/);
+ page.ownerConsent();handlers.submitMarketOwner=p=>({owner:{id:'owner',...p,revision:1,status:'registered'}});await page.saveOwner();
+ const sent=effects.calls.find(c=>c.action==='submitMarketOwner').payload;
+ assert.deepEqual(Object.keys(sent).sort(),['accepted','consentVersion','identityPhotos','phone','requestId','revision']);assert.equal(page.data.ownerDirty,false);assert.equal(page.data.careOwner.status,'registered');
+ page.removeOwnerPhoto({currentTarget:{dataset:{side:'back'}}});await page.submit();assert.match(page.data.formError,/先保存主人/);
+});
+test('uncertain owner registration freezes payload and retries without erasing task fields',async t=>{
+ const {page,handlers,effects}=fixture(t,'market/pages/compose');handlers.getMarketOwner=()=>({owner:null});await page.onLoad({kind:'care'});
+ page.setData({form:{title:'保留任务标题'},ownerForm:{phone:'13800000000',identityPhotos:carerFixture.application.identityPhotos},ownerAccepted:true});let n=0;handlers.submitMarketOwner=p=>{if(!n++)throw Error('network');return {owner:{id:'owner',phone:p.phone,identityPhotos:p.identityPhotos,revision:1,status:'registered'}};};
+ await page.saveOwner();assert.equal(page.data.ownerLocked,true);page.ownerInput(event('','13900000000'));page.removeOwnerPhoto({currentTarget:{dataset:{side:'front'}}});await page.saveOwner();
+ const calls=effects.calls.filter(c=>c.action==='submitMarketOwner');assert.deepEqual(calls[0].payload,calls[1].payload);assert.equal(page.data.form.title,'保留任务标题');assert.equal(page.data.ownerLocked,false);
+});
+test('owner photo cancellation and account changes never attach an image to another account',async t=>{
+ const {page,handlers,effects}=fixture(t,'market/pages/compose');await page.onLoad({kind:'care'});
+ global.wx.chooseMedia=o=>o.fail({errMsg:'cancel'});await page.chooseOwnerPhoto({currentTarget:{dataset:{side:'front'}}});assert.equal(page.data.ownerError,'');
+ page.removeOwnerPhoto({currentTarget:{dataset:{side:'front'}}});global.wx.chooseMedia=o=>o.success({tempFiles:[{tempFilePath:carerFixture.photo}]});handlers.bootstrap=()=>({mode:'demo',user:{id:'other'}});await page.chooseOwnerPhoto({currentTarget:{dataset:{side:'front'}}});assert.equal(page.data.ownerForm.identityPhotos.front,undefined);assert.match(page.data.ownerError,/账号已切换/);
+ page.setData({ownerForm:{phone:'13800000000',identityPhotos:carerFixture.application.identityPhotos},ownerAccepted:true});await page.saveOwner();assert.ok(!effects.calls.some(c=>c.action==='submitMarketOwner'));assert.match(page.data.ownerError,/账号已切换/);
+});
+
+test('registered owners reopen care publishing with registration collapsed and publish without registering again',async t=>{
+ const {page,handlers,effects}=fixture(t,'market/pages/compose');await page.onLoad({kind:'care'});
+ assert.equal(page.data.ownerEditing,false);assert.equal(page.data.ownerAccepted,false);
+ page.setData({form:{title:'再次发布喂养',city:'上海',district:'闵行区',street:'莘庄镇',petIntroduction:'猫咪一岁，习惯早晚定时喂食',health:'精神食欲正常',serviceDate:'2099-01-01',timeSlot:'上午九点',duration:'一次30分钟',price:'60'},selectedTickets:['second-pet-photo'],serviceVisits:2,accepted:true});
+ handlers.createMarketListing=()=>({item:{id:'second-care-task'}});await page.submit();
+ assert.ok(effects.calls.some(c=>c.action==='createMarketListing'));assert.ok(!effects.calls.some(c=>c.action==='submitMarketOwner'));
+});
+test('registered owners can explicitly edit or cancel changes without repeating saved registration',async t=>{
+ const {page}=fixture(t,'market/pages/compose');await page.onLoad({kind:'care'});
+ page.editOwner();assert.equal(page.data.ownerEditing,true);page.ownerInput(event('','13900000000'));assert.equal(page.data.ownerDirty,true);
+ page.cancelOwnerEdit();assert.equal(page.data.ownerEditing,false);assert.equal(page.data.ownerDirty,false);assert.equal(page.data.ownerForm.phone,'13800000000');
+ page.setData({ownerLocked:true});page.editOwner();assert.equal(page.data.ownerEditing,false);
+});
+
+test('reject review reveals reason in place, scrolls into view and preserves a typed reason on repeated clicks',async t=>{
+ const {page,handlers,effects}=fixture(t,'market/pages/detail');let row={id:'care',kind:'care',status:'pending',isOwner:false,photos:[]};handlers.getMarketListing=()=>({item:row,careEnabled:true});await page.onLoad({id:'care'});
+ const scrolls=[];global.wx.nextTick=fn=>fn();global.wx.pageScrollTo=p=>scrolls.push(p.selector);
+ page.intent(event('',null,'reject'));assert.equal(page.data.intent,'reject');assert.deepEqual(scrolls,['.market-reject-form']);
+ await page.submit();assert.match(page.data.formError,/至少5个字/);assert.ok(!effects.calls.some(c=>c.action==='reviewMarketListing'));
+ page.input(event('','请补充宠物喂食量和注意事项'));page.intent(event('',null,'reject'));assert.equal(page.data.note,'请补充宠物喂食量和注意事项');
+ handlers.reviewMarketListing=p=>{row={...row,status:'rejected',reviewNote:p.note};return {item:row};};await page.submit();assert.equal(page.data.item.status,'rejected');assert.equal(page.data.intent,'');assert.equal(effects.calls.filter(c=>c.action==='reviewMarketListing').length,1);
+});
+
+test('care visit photos survive reopening, remain scoped to carer and visit, and freeze during uncertain submissions',async t=>{
+ const {page,handlers,spawnPage}=fixture(t,'market/pages/detail'),oldResume=s.api.resumeUploads,oldUpload=s.api.uploadImages;
+ t.after(()=>{s.api.resumeUploads=oldResume;s.api.uploadImages=oldUpload;});
+ const row={id:'photo-care',kind:'care',status:'matched',isOwner:false,isParticipant:true,photos:[],serviceType:'feed',serviceVisits:2,serviceTasks:['feed','photo'],careVisits:[{number:1,startedAt:1}],applications:[]};
+ handlers.bootstrap=()=>({mode:'demo',user:{id:'carer'}});handlers.getMarketListing=()=>({item:row});
+ s.api.resumeUploads=async()=>({completed:[],pending:[],failures:[]});s.api.uploadImages=async()=>({completed:[{ticketId:'pet-image',fileId:'/test.png'}],pending:[],failures:[]});
+ await page.onLoad({id:row.id});page.openCarePanel(event('',null,'finish'));await page.uploadCarePhotos();assert.deepEqual(page.data.carePhotoTickets,['pet-image']);assert.equal(page.data.carePhotoRequired,true);
+ page.cancelCarePanel();page.openCarePanel(event('',null,'finish'));assert.deepEqual(page.data.carePhotoTickets,['pet-image']);page.onUnload();
+ const next=spawnPage();await next.onLoad({id:row.id});assert.deepEqual(next.data.carePhotoTickets,['pet-image']);next.openCarePanel(event('',null,'finish'));
+ handlers.finishCareVisit=()=>{throw Error('network');};await next.submitCarePanel();assert.equal(next.data.careLocked,true);next.carePhotoSelect(event('',null,'pet-image'));assert.deepEqual(next.data.carePhotoTickets,['pet-image']);
+ const sent=effectsPayload();function effectsPayload(){return next._careAttempt.payload;}assert.deepEqual(sent.photoTickets,['pet-image']);
+ next.onUnload();handlers.bootstrap=()=>({mode:'demo',user:{id:'other'}});const other=spawnPage();await other.onLoad({id:row.id});assert.deepEqual(other.data.carePhotoTickets,[]);other.onUnload();
+});
+test('late care upload response after account switch does not attach photos',async t=>{
+ const {page,handlers}=fixture(t,'market/pages/detail'),oldResume=s.api.resumeUploads,oldUpload=s.api.uploadImages;
+ t.after(()=>{s.api.resumeUploads=oldResume;s.api.uploadImages=oldUpload;});let who='carer';
+ handlers.bootstrap=()=>({mode:'demo',user:{id:who}});handlers.getMarketListing=()=>({item:{id:'photo-care',kind:'care',status:'matched',isOwner:false,isParticipant:true,photos:[],serviceType:'feed',serviceVisits:2,serviceTasks:['feed'],careVisits:[{number:1,startedAt:1}],applications:[]}});
+ s.api.resumeUploads=async()=>({completed:[],pending:[],failures:[]});s.api.uploadImages=async()=>{who='other';return {completed:[{ticketId:'wrong-photo',fileId:'/private.png'}],pending:[],failures:[]};};
+ await page.onLoad({id:'photo-care'});await page.uploadCarePhotos();assert.deepEqual(page.data.carePhotos,[]);
+});
+
+test('view uploaded care photos opens preview without changing selection and explains an empty list',async t=>{
+ const {page,handlers,effects}=fixture(t,'market/pages/detail'),oldResume=s.api.resumeUploads;
+ t.after(()=>s.api.resumeUploads=oldResume);
+ const previews=[];global.wx.previewImage=value=>previews.push(value);
+ handlers.bootstrap=()=>({mode:'demo',user:{id:'carer'}});
+ handlers.getMarketListing=()=>({item:{id:'photo-view',kind:'care',status:'matched',isOwner:false,isParticipant:true,photos:[],serviceType:'feed',serviceVisits:2,serviceTasks:['feed'],careVisits:[{number:1,startedAt:1}],applications:[]}});
+ const photos=[{ticketId:'pet-one',fileId:'/pet-one.png'},{ticketId:'pet-two',fileId:'/pet-two.png'}];
+ s.api.resumeUploads=async()=>({completed:photos,pending:[],failures:[]});
+ await page.onLoad({id:'photo-view'});page.setData({carePhotos:photos,carePhotoTickets:['pet-two']});
+ await page.resumeCarePhotos();assert.equal(previews.length,1);assert.deepEqual(previews[0].urls,['/pet-one.png','/pet-two.png']);assert.deepEqual(page.data.carePhotoTickets,['pet-two']);assert.equal(page.data.carePhotos[1].selected,true);
+ s.api.resumeUploads=async()=>({completed:[],pending:[],failures:[]});await page.resumeCarePhotos();assert.equal(previews.length,1);assert.match(effects.toasts.at(-1),/还没有已上传的照片/);
+ s.api.resumeUploads=async()=>{handlers.bootstrap=()=>({mode:'demo',user:{id:'other'}});return {completed:photos,pending:[],failures:[]};};
+ await page.resumeCarePhotos();assert.equal(previews.length,1);
+});
+
+test('care incident entry gives way to its editor until cancel or successful save',async t=>{
+ const {page,handlers}=fixture(t,'market/pages/detail');
+ const markup=require('node:fs').readFileSync(require('node:path').join(__dirname,'../miniprogram/market/pages/detail/index.wxml'),'utf8');
+ const condition=markup.match(/<view wx:if="{{([^}]+)}}" class="care-task-section care-safety care-incident-section[^"]*"/)[1];
+ const visible=()=>Boolean(require('node:vm').runInNewContext(condition,page.data));
+ let row={id:'care-incident-toggle',kind:'care',status:'matched',isOwner:true,isParticipant:true,photos:[],careService:{version:1,visits:1,tasks:['feed']},careVisits:[],careIncidents:[]};
+ handlers.getMarketListing=()=>({item:row,careEnabled:true});await page.onLoad({id:row.id});
+ assert.equal(visible(),true);
+ page.openCarePanel(event('',null,'incident'));assert.equal(page.data.carePanel,'incident');assert.equal(visible(),false);
+ page.cancelCarePanel();assert.equal(page.data.carePanel,'');assert.equal(visible(),true);
+ page.openCarePanel(event('',null,'incident'));page.careInput(event('','等待确认宠物状态'));
+ handlers.reportCareIncident=()=>{throw Object.assign(new Error('请选择异常类型'),{code:'INVALID_INPUT'});};
+ await page.submitCarePanel();assert.equal(page.data.carePanel,'incident');assert.equal(visible(),false);assert.equal(page.data.careNote,'等待确认宠物状态');
+ handlers.reportCareIncident=()=>{row={...row,careIncidents:[{id:'issue',status:'open',note:'等待确认宠物状态'}],careBlocked:true};return {item:row};};
+ await page.submitCarePanel();assert.equal(page.data.carePanel,'');assert.equal(visible(),true);assert.equal(page.data.item.careIncidents.length,1);
+ for(const status of ['matched','completed','closed']){page.data.item={...page.data.item,status};page.openCarePanel(event('',null,'incident'));assert.equal(visible(),false,status);page.cancelCarePanel();assert.equal(visible(),true,status);}
+});
+
+test('hospital experience entry is browser-development-only and selects the right tab',async t=>{
+ const {spawnPage}=fixture(t,'pages/market');let entered=0;
+ global.wx.__preview=true;global.wx.__startHospitalTrial=()=>entered++;
+ const ordinary=spawnPage();await ordinary.onLoad({kind:'hospital'});assert.equal(ordinary.data.kind,'hospital');assert.equal(ordinary.data.hospitalTrialAvailable,false);
+ global.wx.__developmentMode=true;
+ const dev=spawnPage();await dev.onLoad({kind:'hospital'});assert.equal(dev.data.hospitalTrialAvailable,true);dev.startHospitalTrial();assert.equal(entered,1);
+ global.wx.__hospitalTrial=true;
+ const active=spawnPage();await active.onLoad({kind:'hospital'});assert.equal(active.data.hospitalTrialAvailable,false);active.startHospitalTrial();assert.equal(entered,1);
+ global.wx.__hospitalTrial=false;global.wx.__preview=false;
+ const native=spawnPage();await native.onLoad({kind:'hospital'});assert.equal(native.data.hospitalTrialAvailable,false);
+});
+
+test('hospital uploaded photos visibly expand and collapse while keeping the chosen cover',async t=>{
+ const {page}=fixture(t,'market/pages/compose'),old=s.api.resumeUploads;t.after(()=>s.api.resumeUploads=old);let calls=0;
+ const result={completed:[{ticketId:'cover',fileId:'local://cover'},{ticketId:'history',fileId:'local://history'}],pending:[],failures:[]};
+ s.api.resumeUploads=async()=>{calls++;return result;};await page.onLoad({kind:'hospital'});
+ page.setData({selectedTickets:['cover'],photos:[{...result.completed[0],selected:true}]});
+ await page.checkPhotos();assert.equal(page.data.photosExpanded,true);assert.equal(page.data.photos.length,2);assert.equal(page.data.photos[0].selected,true);assert.equal(page.data.photos[1].selected,false);
+ await page.checkPhotos();assert.equal(page.data.photosExpanded,false);assert.equal(calls,1);assert.deepEqual(page.data.selectedTickets,['cover']);
+ s.api.resumeUploads=async()=>{throw Error('照片读取失败');};await page.checkPhotos();assert.equal(page.data.photosExpanded,false);assert.equal(page.data.photos.length,2);assert.match(page.data.photoLoadError,/照片读取失败/);
+ s.api.resumeUploads=async()=>result;await page.checkPhotos();assert.equal(page.data.photosExpanded,true);assert.equal(page.data.photoLoadError,'');
+});
+test('hospital empty photo list opens, and account changes cannot replace it with another user photos',async t=>{
+ const {page,handlers}=fixture(t,'market/pages/compose'),old=s.api.resumeUploads;t.after(()=>s.api.resumeUploads=old);
+ s.api.resumeUploads=async()=>({completed:[],pending:[],failures:[]});await page.onLoad({kind:'hospital'});await page.checkPhotos();assert.equal(page.data.photosExpanded,true);assert.equal(page.data.photos.length,0);await page.checkPhotos();
+ s.api.resumeUploads=async()=>{handlers.bootstrap=()=>({mode:'demo',user:{id:'other'}});return {completed:[{ticketId:'other-private',fileId:'local://private'}],pending:[],failures:[]};};
+ await page.checkPhotos();assert.equal(page.data.photosExpanded,false);assert.equal(page.data.photos.length,0);assert.match(page.data.photoLoadError,/账号已切换/);
+});
+
+test('hospital browser map control explains unavailable capability without attempting native selection or altering form',async t=>{
+ const {page}=fixture(t,'market/pages/compose');global.wx.__preview=true;const dialogs=[];let attempted=0;
+ global.wx.showModal=o=>{dialogs.push(o);o.success?.({confirm:true});};global.wx.chooseLocation=()=>attempted++;
+ await page.onLoad({kind:'hospital'});page.input(event('title','已填写的医院'));page.input(event('address','上海市已填写的公开地址'));
+ const before=structuredClone(page.data.form);await page.chooseHospital();
+ assert.equal(page.data.hospitalMapPreview,true);assert.equal(attempted,0);assert.equal(dialogs.length,1);assert.match(dialogs[0].content,/浏览器/);assert.equal(dialogs[0].showCancel,false);assert.deepEqual(page.data.form,before);assert.equal(page.data.point,null);
+});
+test('native hospital map selection fills real API results, seeds current point and ignores cancelled or stale selection',async t=>{
+ const {page,effects}=fixture(t,'market/pages/compose');await page.onLoad({kind:'hospital'});let request;
+ global.wx.chooseLocation=o=>{request=o;};page.chooseHospital();request.success({name:'实际选择的门店',address:'上海市门店公开地址100号',latitude:31.2,longitude:121.4});
+ assert.equal(page.data.form.title,'实际选择的门店');assert.equal(page.data.form.address,'上海市门店公开地址100号');assert.deepEqual(page.data.point,{latitude:31.2,longitude:121.4});
+ page.chooseHospital();assert.equal(request.latitude,31.2);assert.equal(request.longitude,121.4);request.fail({errMsg:'chooseLocation:fail cancel'});assert.equal(effects.toasts.length,0);
+ page.chooseHospital();page.input(event('address','上海市手动修改的新地址'));request.success({name:'旧的门店',address:'迟到的地址',latitude:30,longitude:120});assert.equal(page.data.form.address,'上海市手动修改的新地址');assert.equal(page.data.point,null);
+ page.chooseHospital();request.success({name:'无效坐标',address:'错误地点',latitude:NaN,longitude:120});assert.equal(page.data.point,null);assert.match(effects.toasts.at(-1),/坐标无效/);
+});
+
+test('ordinary hospital presentation shares the approved online and removed states',()=>{
+ const {decorate}=require('../miniprogram/services/market-view');
+ assert.equal(decorate({kind:'hospital',status:'pending'}).statusText,'待审核');
+ assert.equal(decorate({kind:'hospital',status:'open'}).statusText,'已上线');
+ assert.equal(decorate({kind:'hospital',status:'closed',hidden:true}).statusText,'已下架');
+ assert.equal(decorate({kind:'hospital',status:'rejected'}).statusText,'已退回');
+});
+test('care history kind and stage selections filter every page and clear stale cursors',async t=>{const {page,handlers,effects}=fixture(t,'market/pages/mine');handlers.listMyMarket=p=>({items:[{id:p.careStage||'all',kind:'care',status:'matched',careStageText:'待付款',careProgressText:'已完成 0/2 次'}],nextCursor:p.cursor?null:'page-two'});await page.onLoad({kind:'care'});assert.equal(page.data.kind,'care');const i=page.data.careStatusOptions.findIndex(o=>o.id==='unpaid');await page.chooseHistoryStatus({detail:{value:i}});assert.equal(page.data.items[0].statusText,'待付款');await page.loadMore();const calls=effects.calls.filter(c=>c.action==='listMyMarket');assert.equal(calls.at(-1).payload.kind,'care');assert.equal(calls.at(-1).payload.careStage,'unpaid');assert.equal(calls.at(-1).payload.cursor,'page-two');await page.chooseHistoryKind({detail:{value:0}});assert.equal(page.data.careStage,'');assert.equal(effects.calls.filter(c=>c.action==='listMyMarket').at(-1).payload.cursor,undefined);await page.select(event('',null,'applied'));assert.equal(effects.calls.filter(c=>c.action==='listMyMarket').at(-1).payload.role,'applied');});

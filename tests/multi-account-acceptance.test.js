@@ -50,7 +50,8 @@ test('QA-A11/A14 seven isolated roles complete adoption checkpoints without earl
 
 test('QA-A16/A17 approved carer completes two agreed visits and both parties close the task',async t=>{
  const f=await createDemoFixture();const {application,review}=require('./helpers/carer-fixture'),{plan,exit}=require('./helpers/care-safety-fixture');
- const fields={kind:'care',accepted:true,consentVersion:CARE_CONSENT_VERSION,title:'QA猫咪两次上门喂养',city:'测试城市',district:'测试片区',description:'仅用于隔离测试，不是真实任务',petType:'cat',health:'仅测试猫咪健康与喂养安排',serviceType:'feed',serviceDate:'2026-12-17',timeSlot:'中午及下午',duration:'每次30分钟',priceCents:5000,requestId:'qa-care-task'};
+ await f.call(O,'submitMarketOwner',require('./helpers/owner-fixture'));
+ const fields={serviceVisits:2,serviceTasks:plan.tasks,street:'测试街道',petIntroduction:'仅用于隔离测试的宠物习惯简介',photoTickets:[f.photo(O,'qa-care-photo')],kind:'care',accepted:true,consentVersion:CARE_CONSENT_VERSION,title:'QA猫咪两次上门喂养',city:'测试城市',district:'测试片区',description:'仅用于隔离测试，不是真实任务',petType:'cat',health:'仅测试猫咪健康与喂养安排',serviceType:'feed',serviceDate:'2026-12-17',timeSlot:'中午及下午',duration:'每次30分钟',priceCents:5000,requestId:'qa-care-task'};
  const id=(await f.call(O,'createMarketListing',fields)).item.id;
  await f.call(R,'reviewMarketListing',{id,decision:'approved',confirmed:true});
  await assert.rejects(f.call(C,'applyMarket',{id,note:'仅用于测试的照护申请说明',accepted:true,consentVersion:CARE_CONSENT_VERSION}),{code:'CARER_REQUIRED'});
@@ -60,8 +61,7 @@ test('QA-A16/A17 approved carer completes two agreed visits and both parties clo
  assert.equal((await f.call(V,'getMarketCarer',{id:C})).carer,null);
  await f.call(C,'applyMarket',{id,note:'能按约定时间照顾猫咪',accepted:true,consentVersion:CARE_CONSENT_VERSION});
  await f.call(O,'selectMarketApplicant',{id,applicantId:C});
- await f.call(O,'prepareCarePlan',{id,plan,version:0,requestId:'qa-care-plan'});
- for(const who of [O,C])await f.call(who,'confirmCarePlan',{id,version:1,accepted:true,consentVersion:CARE_CONSENT_VERSION});
+ await f.call(O,'simulateCarePayment',{id,requestId:'qa-prepay',outcome:'success',accepted:true,termsVersion:require('../miniprogram/services/care-payment').VERSION});
  for(const visit of [1,2]){
   await f.call(C,'startCareVisit',{id,version:1,visit,accepted:true,requestId:'qa-start-'+visit});
   await f.call(C,'finishCareVisit',{id,version:1,visit,tasks:plan.tasks,exit,requestId:'qa-finish-'+visit});
@@ -69,7 +69,10 @@ test('QA-A16/A17 approved carer completes two agreed visits and both parties clo
  const current=(await f.call(O,'getMarketListing',{id})).item;
  for(const who of [C,O])await f.call(who,'confirmMarketCompletion',{id,version:1,revision:current.careRevision,checks:exit,accepted:true});
  assert.equal((await f.call(O,'getMarketListing',{id})).item.status,'completed');
- t.diagnostic('Two service visits and bilateral completion; qualification review remains unverified identity; no payment or actual attendance validated.');
+ assert.equal((await f.call(O,'getMarketListing',{id})).item.carePayment.settlement.status,'processing');
+ await f.call(R,'simulateCareTransfer',{id,requestId:'qa-settle',kind:'settlement',outcome:'success'});
+ assert.equal((await f.call(O,'getMarketListing',{id})).item.carePayment.settlement.status,'succeeded');
+ t.diagnostic('Simulated prepayment and settlement; two service visits and bilateral completion; qualification review remains unverified identity; no payment or actual attendance validated.');
 });
 
 test('QA-A07/A08 mutual pet choices create a private chat without automatic messages and blocks revoke access',async t=>{

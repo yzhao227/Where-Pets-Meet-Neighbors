@@ -9,3 +9,8 @@
 .care-safety .label{margin-top:24rpx}.care-note{min-height:140rpx;height:140rpx}.care-safety .market-record{padding:20rpx 0}.care-safety .market-check{text-align:left}
 
 .market-form .label-optional,.market-form .label-optional .muted{color:#858B94;font-weight:400}.market-form .btn-optional{color:#858B94;background:#F5F5F4}
+
+.carer-summary{margin:16rpx 0 24rpx}
+.carer-summary-row{display:flex;align-items:flex-start;gap:16rpx;margin:10rpx 0;font-size:27rpx;line-height:1.75}
+.carer-summary-label{flex:0 0 112rpx;color:#737B85;white-space:nowrap}
+.carer-summary-value{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:break-word}

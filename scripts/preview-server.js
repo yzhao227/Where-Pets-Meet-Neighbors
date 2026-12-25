@@ -6,6 +6,8 @@ const mini = path.join(root, 'miniprogram');
 const port = Number(process.env.PET_PREVIEW_PORT || 4173);
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.mp4': 'video/mp4' };
 const { mediaRange } = require('./lib/preview-media');
+// These public fixtures belong to browser trials, not the WeChat upload package.
+const previewOnlyImages = new Set(['story-cat.png', 'story-dog.png'].map(name => path.join(mini, 'assets', name)));
 function isPackaged(file) {
   const relative = path.relative(mini, file).split(path.sep).join('/');
   const project = JSON.parse(fs.readFileSync(path.join(root, 'project.config.json'), 'utf8'));
@@ -56,7 +58,8 @@ function handleRequest(req, res) {
     const allowed = [path.join(root, 'preview') + path.sep, path.join(mini, 'assets') + path.sep, ...['media', ...Array.from({ length: 8 }, (_, i) => 'media' + (i + 2))].map(name => path.join(mini, name, 'clips') + path.sep)];
     if (!allowed.some(prefix => file.startsWith(prefix)) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(404, 'Not found');
     const realFile = fs.realpathSync(file);
-    if (!allowed.some(prefix => realFile.startsWith(prefix)) || !isPackaged(file) || !isPackaged(realFile)) return send(404, 'Not found');
+    const previewSample = file === realFile && previewOnlyImages.has(file);
+    if (!allowed.some(prefix => realFile.startsWith(prefix)) || (!previewSample && (!isPackaged(file) || !isPackaged(realFile)))) return send(404, 'Not found');
     if (/\.mp4$/i.test(realFile)) {
       const bytes = fs.statSync(realFile).size, range = mediaRange(req.headers.range, bytes);
       if (!range) { res.writeHead(416, { 'Content-Range': 'bytes */' + bytes }); return res.end(); }

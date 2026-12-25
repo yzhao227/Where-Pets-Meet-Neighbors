@@ -2,6 +2,7 @@
 window.installAdoptionUtilities=function({session,feedbackStep=()=> 'general',guard=()=>{},message=text=>wx.showToast({title:text}),onChange=()=>{},trial=false}){
  const $=id=>document.getElementById(id);
  const {steps,roles,validateScreenshots}=AdoptionReference;
+ const utilityNodes={outline:document.querySelector('.trial-outline'),feedback:document.querySelector('.trial-feedback')};
  function action(id,fn){$(id).onclick=async()=>{try{guard();await fn();onChange();}catch(error){message(error.message);}finally{updateCount();}};}
  function updateCount(){try{const count=session.feedback().length;$('trial-feedback-count').textContent=count?'（已存 '+count+' 条）':'';}catch(error){message(error.message);}}
   // Reuse the existing disclosures so unsaved feedback survives opening/closing.
@@ -17,7 +18,7 @@ window.installAdoptionUtilities=function({session,feedbackStep=()=> 'general',gu
     if(!['outline','feedback'].includes(id)||page!==MiniPreview.current||page.route!=='pages/market/index')return;
     const same=utilityView&&utilityView.id===id;closeUtility();if(same)return;
     if($('trial-tools'))$('trial-tools').open=false;
-    const node=document.querySelector('.trial-'+id),marker=document.createComment('trial-utility-home');
+    const node=utilityNodes[id],marker=document.createComment('trial-utility-home');
     const panel=document.createElement('section');panel.className='trial-panel trial-utility-popover';panel.setAttribute('aria-label',id==='outline'?'查看完整流程':'记录优化意见');
     node.before(marker);panel.append(node);$('device').append(panel);node.open=true;
     utilityView={id,node,marker,panel,page};page.setData({trialUtility:id});
@@ -29,7 +30,7 @@ window.installAdoptionUtilities=function({session,feedbackStep=()=> 'general',gu
       panel.style.top=top+'px';panel.style.maxHeight=Math.max(120,device.height-top-76)+'px';
     });
   };
-  for(const node of document.querySelectorAll('.trial-outline,.trial-feedback'))node.addEventListener('toggle',()=>{if(utilityView&&utilityView.node===node&&!node.open)closeUtility();});
+  for(const node of Object.values(utilityNodes))node.addEventListener('toggle',()=>{if(utilityView&&utilityView.node===node&&!node.open)closeUtility();});
   document.addEventListener('click',e=>{if(utilityView&&!utilityView.panel.contains(e.target)&&!e.target.closest('.adoption-utility-trigger'))closeUtility();});
   document.addEventListener('keydown',e=>{if(e.key==='Escape')closeUtility();});
   window.addEventListener('resize',closeUtility);
@@ -65,7 +66,7 @@ window.installAdoptionUtilities=function({session,feedbackStep=()=> 'general',gu
     }catch(e){message(e.message);}finally{readingScreenshots=false;$('trial-save-note').disabled=false;$('trial-screenshots').disabled=false;$('trial-screenshots').value='';renderScreenshots();}
   }
   $('trial-screenshots').onchange=()=>addScreenshots(Array.from($('trial-screenshots').files));
-  document.querySelector('.trial-feedback').addEventListener('paste',e=>{const files=Array.from(e.clipboardData&&e.clipboardData.files||[]).filter(file=>file.type.startsWith('image/'));if(files.length){e.preventDefault();addScreenshots(files);}});
+  utilityNodes.feedback.addEventListener('paste',e=>{const files=Array.from(e.clipboardData&&e.clipboardData.files||[]).filter(file=>file.type.startsWith('image/'));if(files.length){e.preventDefault();addScreenshots(files);}});
   action('trial-save-note',()=>{
     const tags=Array.from(document.querySelectorAll('#trial-tags input:checked')).map(el=>el.value),note=$('trial-note').value.trim();
     if(readingScreenshots)throw new Error('截图正在处理，请稍后保存');

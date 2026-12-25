@@ -48,6 +48,14 @@
       {
         "type": "file",
         "value": "assets/tab-publish-active.png"
+      },
+      {
+        "type": "file",
+        "value": "assets/story-cat.png"
+      },
+      {
+        "type": "file",
+        "value": "assets/story-dog.png"
       }
     ],
     "include": [

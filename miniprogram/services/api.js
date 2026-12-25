@@ -77,11 +77,11 @@ function createApi(platform, config, options) {
     catch (error) { if (strict && !/not exist|not found|不存在/i.test(error.message || '')) throw error; }
     return true;
   }
-  async function forgetPublished(images, video, committedOwner) {
+  async function forgetPublished(images, video, committedOwner, ticketIds) {
     const files = (Array.isArray(images) ? images : []).concat(video && (video.url || video.fileId) || []).filter(Boolean);
     if (!files.length) return;
     const queue = readQueue();
-    const published = queue.filter(item => item.scope === scope() && (!personalMode || item.ownerId === committedOwner) && (item.status === 'complete' || personalMode && item.status === 'consumed') && files.indexOf(item.fileId) !== -1);
+    const published = queue.filter(item => item.scope === scope() && (!ticketIds || ticketIds.includes(item.ticketId)) && (!personalMode || item.ownerId === committedOwner) && (item.status === 'complete' || personalMode && item.status === 'consumed') && files.indexOf(item.fileId) !== -1);
     // Demo posts display their durable local file. Keep that file until account
     // deletion; cloud posts display the approved cloud file and can drop the copy.
     if (isDemo()) { saveQueue(queue.filter(item => published.indexOf(item) === -1)); return; }
@@ -218,8 +218,8 @@ function createApi(platform, config, options) {
         localCleanup: { status: 'failed', message: '资料已清除，本机草稿尚未清理完成' }
       });
     }
-    if (['createMarketListing','updateAdoptionListing','recordAdoptionFollowup','applyMarket'].includes(action) && data && data.item) {
-      try { await serializeQueue(() => forgetPublished(readQueue().filter(item => (payload.photoTickets || []).concat(payload.portraitTicket||[],...Object.values(payload.medicalTickets||{})).includes(item.ticketId)).map(item => item.fileId))); }
+    if (['createMarketListing','updateAdoptionListing','recordAdoptionFollowup','applyMarket','finishCareVisit'].includes(action) && data && data.item) {
+      try { await serializeQueue(() => forgetPublished(readQueue().filter(item => (payload.photoTickets || []).concat(payload.portraitTicket||[],...Object.values(payload.medicalTickets||{})).includes(item.ticketId)).map(item => item.fileId), undefined, undefined, (payload.photoTickets || []).concat(payload.portraitTicket||[],...Object.values(payload.medicalTickets||{})))); }
       catch (_) { data = { ...data, localCleanup: { status: 'failed', message: '爱心岛信息已保存，本机附件草稿尚未清理完成' } }; }
     }
     if (personalMode && ['deletePost', 'deletePet', 'setPetPhoto', 'discardPetUpload'].includes(action)) {

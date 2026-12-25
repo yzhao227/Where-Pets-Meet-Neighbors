@@ -20,3 +20,45 @@ button.adoption-document-toggle{display:flex;align-items:center;gap:10rpx;min-he
 .market-form button.adoption-prefill,.market-detail button.adoption-prefill{width:auto;min-height:72rpx;margin:0;padding:12rpx 18rpx;font-size:24rpx;line-height:1.5;color:#B84735;background:#FFF5EF;border-radius:12rpx;flex-shrink:0}
 
 .care-document-summary{font-size:25rpx;line-height:1.8;color:#6A717B;margin-top:12rpx}.care-document-full{padding:20rpx;background:#FAF8F5;border-radius:16rpx}.care-document-full .market-body{margin-top:0}button.care-document-toggle{display:flex;min-height:88rpx;padding:16rpx 0;margin:0;font-size:25rpx;text-align:left;color:#B84735;background:transparent}
+
+.owner-registration-header{display:flex;align-items:center;gap:14rpx;min-width:0}
+.owner-registration-header .section-title{flex-shrink:0;white-space:nowrap}
+.owner-registration-status{flex-shrink:0;white-space:nowrap;font-size:22rpx;line-height:1.5;color:#737B85;background:#F5F3F0;border-radius:10rpx;padding:5rpx 10rpx}
+.owner-registration-status.is-registered{color:#9E4938;background:#FFF0E9}
+.owner-registration-header button.owner-registration-edit{flex-shrink:0;width:auto;min-height:88rpx;margin:0 0 0 auto;padding:12rpx 0 12rpx 12rpx;font-size:24rpx;line-height:1.5;white-space:nowrap;display:flex;align-items:center;justify-content:center}
+
+.owner-registration-actions{display:flex;align-items:center;gap:18rpx;flex-wrap:nowrap;margin-top:24rpx;padding-top:24rpx;border-top:1rpx solid #F0ECE8}
+.owner-registration-actions button.btn{margin:0;white-space:nowrap;flex-shrink:0}
+
+.owner-registration-field{margin-top:28rpx}
+.owner-registration-field .label{margin-bottom:14rpx;font-size:25rpx;font-weight:500;color:#555D66}
+.owner-registration-field .input{border-color:#E9E5E1;border-radius:16rpx}
+.owner-document-grid{display:flex;gap:20rpx;align-items:flex-start}
+.owner-document{flex:1;min-width:0;border:1rpx solid #E9E5E1;border-radius:18rpx;background:#FCFAF7;overflow:hidden}
+button.owner-document-preview{display:flex;align-items:center;justify-content:center;width:100%;height:190rpx;margin:0;padding:14rpx;background:#F7F4EF;border-radius:0}
+.owner-document-image{display:block;width:100%;height:100%}
+button.owner-document-empty{flex-direction:column;gap:8rpx;color:#887266;font-size:24rpx;font-weight:400}
+.owner-document-add{font-size:46rpx;line-height:1;color:#BB4937}
+.owner-document-label{padding:14rpx 6rpx;text-align:center;font-size:24rpx;font-weight:500;color:#555D66}
+.owner-document-actions{display:flex;border-top:1rpx solid #EDE8E2}
+.owner-document-actions button{flex:1;min-width:0;min-height:88rpx;margin:0;padding:12rpx 4rpx;font-size:23rpx;line-height:1.5;color:#B84735;display:flex;align-items:center;justify-content:center}
+.owner-document-actions button+button{color:#737B85;border-left:1rpx solid #EDE8E2}
+.owner-registration .owner-registration-notice{font-size:23rpx;line-height:1.75;margin:24rpx 0 12rpx}
+button.owner-registration-consent{padding:12rpx 0;margin:0;min-height:88rpx;background:transparent;font-size:24rpx;line-height:1.6;align-items:center}
+.owner-registration-consent .check-box{width:32rpx;height:32rpx;line-height:28rpx;margin-right:12rpx;border-radius:8rpx;flex-shrink:0}
+.owner-registration-consent.is-accepted .check-box{background:#CC4A37;border-color:#CC4A37;color:#FFF}
+.owner-registration-actions button.btn{min-height:88rpx;border-radius:16rpx;font-size:26rpx;padding:18rpx 20rpx}
+.owner-registration-actions button.owner-registration-save{flex:1;min-width:0}
+.owner-registration-actions button.owner-registration-cancel{flex:0 0 176rpx;color:#737B85;background:#F7F5F2;font-weight:500}
+
+.care-service-label{margin-top:24rpx}
+
+.care-service-grid{display:flex;flex-wrap:wrap;gap:16rpx}
+button.care-service-option{display:flex;align-items:center;gap:12rpx;width:calc((100% - 16rpx)/2);min-height:120rpx;box-sizing:border-box;margin:0;padding:18rpx 16rpx;border:1rpx solid #E9E5E1;border-radius:16rpx;background:#FFF;color:#626973;text-align:left;line-height:1.5;font-size:26rpx}
+button.care-service-option::after{border:0}
+.care-service-name{flex:1;min-width:0;white-space:normal;overflow-wrap:break-word}
+.care-service-mark{display:flex;align-items:center;justify-content:center;flex:0 0 30rpx;width:30rpx;height:30rpx;box-sizing:border-box;border:2rpx solid #D5CEC7;border-radius:9rpx;color:transparent;font-size:23rpx;line-height:1}
+button.care-service-option.is-selected{background:#FFF0E9;border-color:#F0B7A8;color:#B84735;font-weight:600}
+.care-service-option.is-selected .care-service-mark{background:#B84735;border-color:#B84735;color:#FFF}
+
+.care-service-line{display:block}
